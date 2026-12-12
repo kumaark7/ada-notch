@@ -31,7 +31,9 @@ const ALARM_EMOJI: &str = "\u{23F0}";
 const CARD_ACCENT: Color = Color::rgba(0.98, 0.72, 0.16, 1.0);
 
 const WEEKDAYS: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const MONTHS: [&str; 12] = [
+    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+];
 
 // ---------------------------------------------------------------- dates ----
 
@@ -188,16 +190,33 @@ fn parse_line(line: &str) -> Option<Reminder> {
         _ => return None,
     };
     let text = parts.next()?.trim();
-    (!text.is_empty()).then(|| Reminder { text: text.to_string(), due, repeat, fired })
+    (!text.is_empty()).then(|| Reminder {
+        text: text.to_string(),
+        due,
+        repeat,
+        fired,
+    })
 }
 
 fn format_line(r: &Reminder) -> String {
     let clean: String = r
         .text
         .chars()
-        .map(|c| if matches!(c, '\t' | '\r' | '\n') { ' ' } else { c })
+        .map(|c| {
+            if matches!(c, '\t' | '\r' | '\n') {
+                ' '
+            } else {
+                c
+            }
+        })
         .collect();
-    format!("{}\t{}\t{}\t{}", format_datetime(r.due), r.repeat.code(), u8::from(r.fired), clean.trim())
+    format!(
+        "{}\t{}\t{}\t{}",
+        format_datetime(r.due),
+        r.repeat.code(),
+        u8::from(r.fired),
+        clean.trim()
+    )
 }
 
 /// First occurrence of a repeating reminder strictly after `now`.
@@ -358,7 +377,10 @@ fn parse_reminder(input: &str, now: i64) -> Option<ParsedReminder> {
                 break;
             }
             if i + 2 < norm.len() && !used[i + 2] {
-                if let (Some(n), Some(mult)) = (parse_pos_int(&norm[i + 1]), parse_unit_word(&norm[i + 2], true)) {
+                if let (Some(n), Some(mult)) = (
+                    parse_pos_int(&norm[i + 1]),
+                    parse_unit_word(&norm[i + 2], true),
+                ) {
                     rel_mins = Some(n * mult);
                     used[i] = true;
                     used[i + 1] = true;
@@ -382,7 +404,10 @@ fn parse_reminder(input: &str, now: i64) -> Option<ParsedReminder> {
                 break;
             }
             if i + 1 < norm.len() && !used[i + 1] {
-                if let (Some(n), Some(mult)) = (parse_pos_int(&norm[i]), parse_unit_word(&norm[i + 1], false)) {
+                if let (Some(n), Some(mult)) = (
+                    parse_pos_int(&norm[i]),
+                    parse_unit_word(&norm[i + 1], false),
+                ) {
                     rel_mins = Some(n * mult);
                     used[i] = true;
                     used[i + 1] = true;
@@ -436,7 +461,11 @@ fn parse_reminder(input: &str, now: i64) -> Option<ParsedReminder> {
             (Some(1), Some((h, m))) => Some((today + 1) * 1440 + i64::from(h) * 60 + i64::from(m)),
             (Some(0) | None, Some((h, m))) => {
                 let candidate = today * 1440 + i64::from(h) * 60 + i64::from(m);
-                Some(if candidate <= now { candidate + 1440 } else { candidate })
+                Some(if candidate <= now {
+                    candidate + 1440
+                } else {
+                    candidate
+                })
             }
             (Some(1), None) => Some((today + 1) * 1440 + 9 * 60),
             _ => None,
@@ -475,7 +504,11 @@ fn parse_reminder(input: &str, now: i64) -> Option<ParsedReminder> {
         .join(" ")
         .trim_matches(|c: char| c.is_whitespace() || matches!(c, ',' | ';'))
         .to_string();
-    let text = if cleaned.is_empty() { "Reminder".to_string() } else { cleaned };
+    let text = if cleaned.is_empty() {
+        "Reminder".to_string()
+    } else {
+        cleaned
+    };
 
     Some(ParsedReminder { text, due, repeat })
 }
@@ -526,7 +559,10 @@ impl RemindersPage {
     pub fn new(waker: Waker) -> Self {
         let now = local_now_mins();
         let today = day_of(now);
-        let raw: Vec<Reminder> = store::read_lines(FILE).iter().filter_map(|l| parse_line(l)).collect();
+        let raw: Vec<Reminder> = store::read_lines(FILE)
+            .iter()
+            .filter_map(|l| parse_line(l))
+            .collect();
         let before = raw.len();
         let mut reminders: Vec<Reminder> = raw
             .into_iter()
@@ -627,7 +663,9 @@ impl RemindersPage {
             return;
         }
         let now = local_now_mins();
-        let Some(parsed) = parse_reminder(&raw, now) else { return };
+        let Some(parsed) = parse_reminder(&raw, now) else {
+            return;
+        };
         let was_active = self.next_upcoming(now).is_some();
         let added = Reminder {
             text: parsed.text,
@@ -639,7 +677,11 @@ impl RemindersPage {
         let target_text = added.text.clone();
         self.reminders.push(added);
         Self::sort_list(&mut self.reminders);
-        if let Some(pos) = self.reminders.iter().position(|r| !r.fired && r.due == target_due && r.text == target_text) {
+        if let Some(pos) = self
+            .reminders
+            .iter()
+            .position(|r| !r.fired && r.due == target_due && r.text == target_text)
+        {
             self.ensure_visible(pos);
         }
         self.save();
@@ -651,7 +693,9 @@ impl RemindersPage {
     fn snooze(&mut self, i: usize) {
         let now = local_now_mins();
         let was_active = self.next_upcoming(now).is_some();
-        let Some(r) = self.reminders.get_mut(i) else { return };
+        let Some(r) = self.reminders.get_mut(i) else {
+            return;
+        };
         r.due = now + SNOOZE_MINS;
         r.fired = false;
         Self::sort_list(&mut self.reminders);
@@ -757,7 +801,15 @@ impl Page for RemindersPage {
         // Add field.
         let editing = self.field.is_active();
         let hover_add = self.hover == Some(Hit::Add) && !editing;
-        ctx.fill_rect(lay.add, 12.0, if hover_add { theme::CARD_HOVER } else { theme::CARD });
+        ctx.fill_rect(
+            lay.add,
+            12.0,
+            if hover_add {
+                theme::CARD_HOVER
+            } else {
+                theme::CARD
+            },
+        );
         if editing {
             ctx.stroke_rect(lay.add, 12.0, theme::BORDER, 1.0, false);
         }
@@ -816,18 +868,30 @@ impl Page for RemindersPage {
             }
 
             let due_str = format_due(rem.due, now);
-            let due_color = if rem.fired { theme::TEXT_FAINT } else { theme::ACCENT };
+            let due_color = if rem.fired {
+                theme::TEXT_FAINT
+            } else {
+                theme::ACCENT
+            };
             let due_style = TextStyle::new(11.0, Weight::Semibold, due_color);
             let due_w = ctx.measure_text(&due_str, &due_style) + 2.0;
             ctx.text(&due_str, Rect::new(left_x, row.y, due_w, ROW_H), due_style);
             left_x += due_w + 6.0;
 
             let (snooze_rect, del_rect) = Self::row_buttons(row);
-            let mut right_x = if hovered { snooze_rect.x - 4.0 } else { row.right() - 6.0 };
+            let mut right_x = if hovered {
+                snooze_rect.x - 4.0
+            } else {
+                row.right() - 6.0
+            };
 
             if rem.repeat != Repeat::None && right_x - left_x >= REPEAT_W {
                 let rep_rect = Rect::new(right_x - REPEAT_W, row.y, REPEAT_W, ROW_H);
-                let rep_color = if rem.fired { theme::TEXT_FAINT } else { theme::TEXT_DIM };
+                let rep_color = if rem.fired {
+                    theme::TEXT_FAINT
+                } else {
+                    theme::TEXT_DIM
+                };
                 ctx.text("\u{E8EE}", rep_rect, TextStyle::icon(10.0, rep_color));
                 right_x = rep_rect.x - 4.0;
             }
@@ -835,7 +899,11 @@ impl Page for RemindersPage {
             let text_w = (right_x - left_x).max(0.0);
             if text_w > 8.0 {
                 let text_rect = Rect::new(left_x, row.y, text_w, ROW_H);
-                let text_color = if rem.fired { theme::TEXT_FAINT } else { theme::TEXT };
+                let text_color = if rem.fired {
+                    theme::TEXT_FAINT
+                } else {
+                    theme::TEXT
+                };
                 let text_style = TextStyle::new(12.0, Weight::Regular, text_color);
                 ctx.text(&rem.text, text_rect, text_style);
                 if rem.fired {
@@ -843,7 +911,10 @@ impl Page for RemindersPage {
                     let y = row.y + ROW_H / 2.0;
                     ctx.line(
                         Point { x: text_rect.x, y },
-                        Point { x: text_rect.x + w, y },
+                        Point {
+                            x: text_rect.x + w,
+                            y,
+                        },
                         theme::TEXT_FAINT,
                         1.0,
                     );
@@ -853,15 +924,31 @@ impl Page for RemindersPage {
             if hovered {
                 let snooze_hover = self.hover == Some(Hit::Snooze(i));
                 let pill = snooze_rect.inset(0.0, 2.0);
-                ctx.fill_rect(pill, 5.0, if snooze_hover { theme::CARD_HOVER } else { theme::CARD });
-                let snooze_color = if snooze_hover { theme::ACCENT } else { theme::TEXT_DIM };
+                ctx.fill_rect(
+                    pill,
+                    5.0,
+                    if snooze_hover {
+                        theme::CARD_HOVER
+                    } else {
+                        theme::CARD
+                    },
+                );
+                let snooze_color = if snooze_hover {
+                    theme::ACCENT
+                } else {
+                    theme::TEXT_DIM
+                };
                 ctx.text(
                     "+10m",
                     pill,
                     TextStyle::new(10.0, Weight::Medium, snooze_color).align(Align::Center),
                 );
 
-                let del_color = if self.hover == Some(Hit::Delete(i)) { theme::DANGER } else { theme::TEXT_DIM };
+                let del_color = if self.hover == Some(Hit::Delete(i)) {
+                    theme::DANGER
+                } else {
+                    theme::TEXT_DIM
+                };
                 ctx.text("\u{E711}", del_rect, TextStyle::icon(9.0, del_color));
             }
         }
@@ -923,15 +1010,23 @@ impl Page for RemindersPage {
 
     fn activity(&self) -> Option<Activity> {
         let now = local_now_mins();
-        self.next_upcoming(now)
-            .map(|_| Activity { priority: ACTIVITY_PRIORITY, width: ACTIVITY_WIDTH })
+        self.next_upcoming(now).map(|_| Activity {
+            priority: ACTIVITY_PRIORITY,
+            width: ACTIVITY_WIDTH,
+        })
     }
 
     fn draw_activity(&mut self, ctx: &mut DrawCtx, notch: Rect) {
         let now = local_now_mins();
-        let Some(rem) = self.next_upcoming(now) else { return };
+        let Some(rem) = self.next_upcoming(now) else {
+            return;
+        };
         let diff = (rem.due - now).max(0);
-        let when = if diff == 0 { "now".to_string() } else { format!("in {diff} min") };
+        let when = if diff == 0 {
+            "now".to_string()
+        } else {
+            format!("in {diff} min")
+        };
 
         let bell_rect = Rect::new(notch.x + 10.0, notch.y, 16.0, notch.h);
         ctx.text("\u{EA8F}", bell_rect, TextStyle::icon(12.0, theme::WARN));
@@ -939,7 +1034,11 @@ impl Page for RemindersPage {
         let when_style = TextStyle::new(11.5, Weight::Semibold, theme::WARN);
         let when_w = ctx.measure_text(&when, &when_style) + 2.0;
         let when_x = bell_rect.right() + 4.0;
-        ctx.text(&when, Rect::new(when_x, notch.y, when_w, notch.h), when_style);
+        ctx.text(
+            &when,
+            Rect::new(when_x, notch.y, when_w, notch.h),
+            when_style,
+        );
 
         let text_x = when_x + when_w + 6.0;
         let text_w = (notch.right() - 12.0 - text_x).max(0.0);
@@ -959,22 +1058,44 @@ impl Page for RemindersPage {
     fn draw_card(&mut self, ctx: &mut DrawCtx, area: Rect) {
         ctx.push_clip(area);
         let (header, rest) = area.split_top(18.0);
-        ctx.text("\u{EA8F}", Rect::new(header.x, header.y, 15.0, header.h), TextStyle::icon(12.0, theme::TEXT));
+        ctx.text(
+            "\u{EA8F}",
+            Rect::new(header.x, header.y, 15.0, header.h),
+            TextStyle::icon(12.0, theme::TEXT),
+        );
         let title_x = header.x + 18.0;
         ctx.text(
             "Reminders",
-            Rect::new(title_x, header.y, (header.right() - title_x).max(0.0), header.h),
+            Rect::new(
+                title_x,
+                header.y,
+                (header.right() - title_x).max(0.0),
+                header.h,
+            ),
             TextStyle::new(12.5, Weight::Bold, theme::TEXT),
         );
 
         let now = local_now_mins();
-        if let Some(rem) = self.reminders.iter().filter(|r| !r.fired).min_by_key(|r| r.due) {
+        if let Some(rem) = self
+            .reminders
+            .iter()
+            .filter(|r| !r.fired)
+            .min_by_key(|r| r.due)
+        {
             let due_str = format_due(rem.due, now);
             let time_rect = Rect::new(rest.x, rest.y + 8.0, rest.w, 24.0);
-            ctx.text(&due_str, time_rect, TextStyle::new(18.0, Weight::Bold, theme::TEXT));
+            ctx.text(
+                &due_str,
+                time_rect,
+                TextStyle::new(18.0, Weight::Bold, theme::TEXT),
+            );
 
             let text_rect = Rect::new(rest.x, rest.y + 34.0, rest.w, 18.0);
-            ctx.text(&rem.text, text_rect, TextStyle::new(11.5, Weight::Medium, theme::TEXT_DIM));
+            ctx.text(
+                &rem.text,
+                text_rect,
+                TextStyle::new(11.5, Weight::Medium, theme::TEXT_DIM),
+            );
         } else {
             ctx.text(
                 "Nothing scheduled",
@@ -1000,23 +1121,43 @@ mod tests {
         let now = fixed_now();
         assert_eq!(
             parse_reminder("check oven in 10m", now),
-            Some(ParsedReminder { text: "check oven".into(), due: now + 10, repeat: Repeat::None })
+            Some(ParsedReminder {
+                text: "check oven".into(),
+                due: now + 10,
+                repeat: Repeat::None
+            })
         );
         assert_eq!(
             parse_reminder("stretch in 2h", now),
-            Some(ParsedReminder { text: "stretch".into(), due: now + 120, repeat: Repeat::None })
+            Some(ParsedReminder {
+                text: "stretch".into(),
+                due: now + 120,
+                repeat: Repeat::None
+            })
         );
         assert_eq!(
             parse_reminder("tea 10dk", now),
-            Some(ParsedReminder { text: "tea".into(), due: now + 10, repeat: Repeat::None })
+            Some(ParsedReminder {
+                text: "tea".into(),
+                due: now + 10,
+                repeat: Repeat::None
+            })
         );
         assert_eq!(
             parse_reminder("drink water 2 saat", now),
-            Some(ParsedReminder { text: "drink water".into(), due: now + 120, repeat: Repeat::None })
+            Some(ParsedReminder {
+                text: "drink water".into(),
+                due: now + 120,
+                repeat: Repeat::None
+            })
         );
         assert_eq!(
             parse_reminder("su i\u{00E7} 15 dk sonra", now),
-            Some(ParsedReminder { text: "su i\u{00E7}".into(), due: now + 15, repeat: Repeat::None })
+            Some(ParsedReminder {
+                text: "su i\u{00E7}".into(),
+                due: now + 15,
+                repeat: Repeat::None
+            })
         );
     }
 
@@ -1099,7 +1240,11 @@ mod tests {
         );
         assert_eq!(
             parse_reminder("buy milk", now),
-            Some(ParsedReminder { text: "buy milk".into(), due: now + 60, repeat: Repeat::None })
+            Some(ParsedReminder {
+                text: "buy milk".into(),
+                due: now + 60,
+                repeat: Repeat::None
+            })
         );
         assert_eq!(parse_reminder("   ", now), None);
     }
@@ -1109,9 +1254,15 @@ mod tests {
         // Friday 2026-11-20 09:00 -> Monday 2026-11-23 09:00.
         let fri = from_parts(2026, 11, 20, 9, 0);
         assert_eq!(weekday_mon0(day_of(fri)), 4);
-        assert_eq!(next_occurrence(fri, Repeat::Weekdays, fri), from_parts(2026, 11, 23, 9, 0));
+        assert_eq!(
+            next_occurrence(fri, Repeat::Weekdays, fri),
+            from_parts(2026, 11, 23, 9, 0)
+        );
         assert_eq!(from_days(to_days(2026, 11, 28)), (2026, 11, 28));
-        assert_eq!(format_due(from_parts(2026, 11, 23, 9, 0), fixed_now()), "Mon 09:00");
+        assert_eq!(
+            format_due(from_parts(2026, 11, 23, 9, 0), fixed_now()),
+            "Mon 09:00"
+        );
     }
 
     #[test]

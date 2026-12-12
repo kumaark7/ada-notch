@@ -27,8 +27,8 @@ use windows::core::{implement, Interface, Result};
 use windows::Win32::Foundation::POINTL;
 use windows::Win32::System::Com::{IDataObject, DVASPECT_CONTENT, FORMATETC, TYMED_HGLOBAL};
 use windows::Win32::System::Ole::{
-    IDropTarget, IDropTarget_Impl, CF_HDROP, CF_UNICODETEXT, DROPEFFECT, DROPEFFECT_COPY, DROPEFFECT_LINK,
-    DROPEFFECT_NONE,
+    IDropTarget, IDropTarget_Impl, CF_HDROP, CF_UNICODETEXT, DROPEFFECT, DROPEFFECT_COPY,
+    DROPEFFECT_LINK, DROPEFFECT_NONE,
 };
 use windows::Win32::System::SystemServices::MODIFIERKEYS_FLAGS;
 use windows::Win32::UI::Shell::{DragQueryFileW, HDROP};
@@ -37,7 +37,10 @@ use windows::Win32::UI::Shell::{DragQueryFileW, HDROP};
 pub enum DropData {
     Files(Vec<PathBuf>),
     /// A web link (e.g. dragged from a browser's address bar).
-    Url { url: String, title: Option<String> },
+    Url {
+        url: String,
+        title: Option<String>,
+    },
 }
 
 /// Receives drag-and-drop events on the UI thread.
@@ -54,7 +57,9 @@ pub trait DropHandler {
 pub fn create(handler: Box<dyn DropHandler>) -> IDropTarget {
     DropTarget {
         handler,
-        url_format: unsafe { RegisterClipboardFormatW(windows::core::w!("UniformResourceLocatorW").as_ptr()) },
+        url_format: unsafe {
+            RegisterClipboardFormatW(windows::core::w!("UniformResourceLocatorW").as_ptr())
+        },
         active: Cell::new(false),
         effect: Cell::new(DROPEFFECT_NONE),
     }
@@ -102,7 +107,9 @@ impl DropTarget {
                 Kind::Files
             } else if self.url_format != 0 && has_format(data, self.url_format as u16) {
                 Kind::Url
-            } else if has_format(data, CF_UNICODETEXT.0) && read_text(data, CF_UNICODETEXT.0).is_some_and(|t| as_web_url(&t).is_some()) {
+            } else if has_format(data, CF_UNICODETEXT.0)
+                && read_text(data, CF_UNICODETEXT.0).is_some_and(|t| as_web_url(&t).is_some())
+            {
                 Kind::UrlText
             } else {
                 Kind::None
@@ -129,8 +136,16 @@ impl IDropTarget_Impl for DropTarget_Impl {
         pdweffect: *mut DROPEFFECT,
     ) -> Result<()> {
         let kind = pdataobj.map_or(Kind::None, |d| self.payload_kind(d));
-        let allowed = if pdweffect.is_null() { DROPEFFECT_NONE } else { unsafe { *pdweffect } };
-        let effect = if kind == Kind::None { DROPEFFECT_NONE } else { self.pick_effect(allowed, kind != Kind::Files) };
+        let allowed = if pdweffect.is_null() {
+            DROPEFFECT_NONE
+        } else {
+            unsafe { *pdweffect }
+        };
+        let effect = if kind == Kind::None {
+            DROPEFFECT_NONE
+        } else {
+            self.pick_effect(allowed, kind != Kind::Files)
+        };
         self.set_effect(pdweffect, effect);
         let accepted = effect != DROPEFFECT_NONE;
         if accepted && !self.active.replace(true) {
@@ -139,9 +154,18 @@ impl IDropTarget_Impl for DropTarget_Impl {
         Ok(())
     }
 
-    fn DragOver(&self, _grfkeystate: MODIFIERKEYS_FLAGS, _pt: &POINTL, pdweffect: *mut DROPEFFECT) -> Result<()> {
+    fn DragOver(
+        &self,
+        _grfkeystate: MODIFIERKEYS_FLAGS,
+        _pt: &POINTL,
+        pdweffect: *mut DROPEFFECT,
+    ) -> Result<()> {
         // Re-evaluate against the currently allowed effects (modifier keys change them).
-        let allowed = if pdweffect.is_null() { DROPEFFECT_NONE } else { unsafe { *pdweffect } };
+        let allowed = if pdweffect.is_null() {
+            DROPEFFECT_NONE
+        } else {
+            unsafe { *pdweffect }
+        };
         let effect = if self.active.get() {
             let prefer_link = self.effect.get() == DROPEFFECT_LINK;
             self.pick_effect(allowed, prefer_link)
@@ -171,7 +195,11 @@ impl IDropTarget_Impl for DropTarget_Impl {
         let data = pdataobj.and_then(|d| self.extract(d));
         match data {
             Some(data) => {
-                let effect = if self.effect.get() == DROPEFFECT_NONE { DROPEFFECT_COPY } else { self.effect.get() };
+                let effect = if self.effect.get() == DROPEFFECT_NONE {
+                    DROPEFFECT_COPY
+                } else {
+                    self.effect.get()
+                };
                 self.set_effect(pdweffect, effect);
                 DropHandler::drop(&*self.handler, data);
             }
@@ -206,8 +234,14 @@ impl DropTarget {
                 }
             }
             if has_format(data, CF_UNICODETEXT.0) {
-                if let Some(url) = read_text(data, CF_UNICODETEXT.0).as_deref().and_then(as_web_url) {
-                    return Some(DropData::Url { url: url.to_string(), title: None });
+                if let Some(url) = read_text(data, CF_UNICODETEXT.0)
+                    .as_deref()
+                    .and_then(as_web_url)
+                {
+                    return Some(DropData::Url {
+                        url: url.to_string(),
+                        title: None,
+                    });
                 }
             }
         }
@@ -225,7 +259,13 @@ fn as_web_url(text: &str) -> Option<&str> {
 // ---- data object helpers ----
 
 fn format_etc(cf: u16) -> FORMATETC {
-    FORMATETC { cfFormat: cf, ptd: ptr::null_mut(), dwAspect: DVASPECT_CONTENT.0, lindex: -1, tymed: TYMED_HGLOBAL.0 as u32 }
+    FORMATETC {
+        cfFormat: cf,
+        ptd: ptr::null_mut(),
+        dwAspect: DVASPECT_CONTENT.0,
+        lindex: -1,
+        tymed: TYMED_HGLOBAL.0 as u32,
+    }
 }
 
 unsafe fn has_format(data: &IDataObject, cf: u16) -> bool {
@@ -249,12 +289,20 @@ impl Drop for Medium {
 
 /// `IDataObject::GetData` through the raw vtable (slot 3: after QueryInterface/AddRef/Release).
 unsafe fn get_data(data: &IDataObject, cf: u16) -> Option<Medium> {
-    type GetDataFn = unsafe extern "system" fn(*mut c_void, *const FORMATETC, *mut StgMedium) -> windows::core::HRESULT;
+    type GetDataFn = unsafe extern "system" fn(
+        *mut c_void,
+        *const FORMATETC,
+        *mut StgMedium,
+    ) -> windows::core::HRESULT;
     let this = data.as_raw();
     let vtable = *(this as *const *const usize);
     let get: GetDataFn = std::mem::transmute(*vtable.add(3));
     let format = format_etc(cf);
-    let mut medium = StgMedium { tymed: 0, data: ptr::null_mut(), release: ptr::null_mut() };
+    let mut medium = StgMedium {
+        tymed: 0,
+        data: ptr::null_mut(),
+        release: ptr::null_mut(),
+    };
     if get(this, &format, &mut medium).is_ok() {
         Some(Medium(medium))
     } else {
@@ -345,9 +393,17 @@ pub fn save_url_shortcut(dir: &Path, url: &str, title: Option<&str>) -> io::Resu
 
     let content = format!("[InternetShortcut]\r\nURL={url}\r\n");
     for n in 1..1000 {
-        let name = if n == 1 { format!("{base}.url") } else { format!("{base} ({n}).url") };
+        let name = if n == 1 {
+            format!("{base}.url")
+        } else {
+            format!("{base} ({n}).url")
+        };
         let path = dir.join(name);
-        match std::fs::OpenOptions::new().write(true).create_new(true).open(&path) {
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+        {
             Ok(mut file) => {
                 file.write_all(content.as_bytes())?;
                 return Ok(path);
@@ -356,7 +412,10 @@ pub fn save_url_shortcut(dir: &Path, url: &str, title: Option<&str>) -> io::Resu
             Err(e) => return Err(e),
         }
     }
-    Err(io::Error::new(io::ErrorKind::AlreadyExists, "too many shortcuts with the same name"))
+    Err(io::Error::new(
+        io::ErrorKind::AlreadyExists,
+        "too many shortcuts with the same name",
+    ))
 }
 
 fn host_of(url: &str) -> String {
@@ -370,13 +429,19 @@ fn host_of(url: &str) -> String {
 fn sanitize_file_name(name: &str) -> String {
     let cleaned: String = name
         .chars()
-        .map(|c| if c.is_control() || "<>:\"/\\|?*".contains(c) { '_' } else { c })
+        .map(|c| {
+            if c.is_control() || "<>:\"/\\|?*".contains(c) {
+                '_'
+            } else {
+                c
+            }
+        })
         .collect();
     let cleaned: String = cleaned.trim().chars().take(80).collect();
     let cleaned = cleaned.trim_end_matches(['.', ' ']).to_string();
     const RESERVED: [&str; 22] = [
-        "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9", "LPT1",
-        "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+        "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
+        "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
     ];
     if RESERVED.iter().any(|r| r.eq_ignore_ascii_case(&cleaned)) {
         format!("_{cleaned}")
@@ -407,7 +472,10 @@ mod tests {
         assert_eq!(a.file_name().unwrap(), "example.com.url");
         assert_eq!(b.file_name().unwrap(), "Example.url");
         assert_eq!(c.file_name().unwrap(), "example.com (2).url");
-        assert_eq!(std::fs::read_to_string(&a).unwrap(), "[InternetShortcut]\r\nURL=https://example.com/x\r\n");
+        assert_eq!(
+            std::fs::read_to_string(&a).unwrap(),
+            "[InternetShortcut]\r\nURL=https://example.com/x\r\n"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

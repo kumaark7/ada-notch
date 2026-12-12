@@ -612,7 +612,9 @@ fn load_crest(team_id: &str) -> Option<Vec<u8>> {
     let url = format!(
         "https://a.espncdn.com/combiner/i?img=/i/teamlogos/soccer/500/{team_id}.png&h=96&w=96"
     );
-    let bytes = http::get_bytes(&url).ok().filter(|b| b.starts_with(PNG_MAGIC))?;
+    let bytes = http::get_bytes(&url)
+        .ok()
+        .filter(|b| b.starts_with(PNG_MAGIC))?;
     let _ = fs::create_dir_all(&dir);
     let _ = fs::write(&path, &bytes);
     Some(bytes)
@@ -630,7 +632,11 @@ impl Crests {
         if let Some(bytes) = self.have.get(team_id) {
             return Some(bytes.clone());
         }
-        if self.missing.get(team_id).is_some_and(|t| t.elapsed() < CREST_RETRY) {
+        if self
+            .missing
+            .get(team_id)
+            .is_some_and(|t| t.elapsed() < CREST_RETRY)
+        {
             return None;
         }
         match load_crest(team_id) {
@@ -737,7 +743,9 @@ impl Tracker {
             if self.is_closed() {
                 return;
             }
-            if worker::wait(Duration::from_secs(1)) { return; }
+            if worker::wait(Duration::from_secs(1)) {
+                return;
+            }
         }
     }
 
@@ -864,7 +872,7 @@ fn draw_crest(ctx: &mut DrawCtx, r: Rect, side: &Side, crest: Option<&Arc<Vec<u8
 enum Load {
     Loading,
     Failed,
-    Ready(Snapshot),
+    Ready(Box<Snapshot>),
 }
 
 pub struct FootballPage {
@@ -947,7 +955,7 @@ impl FootballPage {
             .filter(|v| !v.is_empty() && v.chars().all(|c| c.is_ascii_digit()))
             .cloned()
             .unwrap_or_else(|| DEFAULT_TEAM.to_string());
-        let keep_open = settings.get(KEEP_OPEN_KEY).map_or(true, |v| v != "0");
+        let keep_open = settings.get(KEEP_OPEN_KEY).is_none_or(|v| v != "0");
         let (tx, rx) = mpsc::channel();
         let closed = Arc::new(AtomicBool::new(false));
         let tracker = Tracker {
@@ -976,7 +984,7 @@ impl FootballPage {
 
     fn live(&self) -> Option<(&Snapshot, &Event)> {
         match &self.state {
-            Load::Ready(s) => s.live.as_ref().map(|e| (s, e)),
+            Load::Ready(s) => s.live.as_ref().map(|e| (s.as_ref(), e)),
             _ => None,
         }
     }
@@ -988,7 +996,10 @@ fn draw_match(ctx: &mut DrawCtx, area: Rect, snap: &Snapshot, ev: &Event, kind: 
     let (now, offset) = (unix_now(), local_offset_secs());
     let columns = [
         (&ev.home, Rect::new(area.x, area.y, SIDE_W, area.h)),
-        (&ev.away, Rect::new(area.right() - SIDE_W, area.y, SIDE_W, area.h)),
+        (
+            &ev.away,
+            Rect::new(area.right() - SIDE_W, area.y, SIDE_W, area.h),
+        ),
     ];
     for (side, col) in columns {
         let crest = Rect::new(col.x + (col.w - 40.0) / 2.0, area.y + 6.0, 40.0, 40.0);
@@ -1000,7 +1011,12 @@ fn draw_match(ctx: &mut DrawCtx, area: Rect, snap: &Snapshot, ev: &Event, kind: 
         );
     }
 
-    let mid = Rect::new(area.x + SIDE_W, area.y, (area.w - 2.0 * SIDE_W).max(0.0), area.h);
+    let mid = Rect::new(
+        area.x + SIDE_W,
+        area.y,
+        (area.w - 2.0 * SIDE_W).max(0.0),
+        area.h,
+    );
     let row = |y: f32, h: f32| Rect::new(mid.x, area.y + y, mid.w, h);
     let center = |size: f32, weight: Weight, color: Color| {
         TextStyle::new(size, weight, color).align(Align::Center)
@@ -1029,7 +1045,11 @@ fn draw_match(ctx: &mut DrawCtx, area: Rect, snap: &Snapshot, ev: &Event, kind: 
                 ev.home.score.unwrap_or(0),
                 ev.away.score.unwrap_or(0)
             );
-            ctx.text(&score, row(4.0, 34.0), center(26.0, Weight::Bold, theme::TEXT));
+            ctx.text(
+                &score,
+                row(4.0, 34.0),
+                center(26.0, Weight::Bold, theme::TEXT),
+            );
             let minute = minute_label(ev);
             let (label, color) = match kind {
                 Shown::Live if minute == "HT" => ("\u{25CF} HT".to_string(), theme::TEXT_DIM),
@@ -1039,9 +1059,17 @@ fn draw_match(ctx: &mut DrawCtx, area: Rect, snap: &Snapshot, ev: &Event, kind: 
                 ),
                 _ => ("FT".to_string(), theme::TEXT_DIM),
             };
-            ctx.text(&label, row(40.0, 16.0), center(12.0, Weight::Semibold, color));
+            ctx.text(
+                &label,
+                row(40.0, 16.0),
+                center(12.0, Weight::Semibold, color),
+            );
             let comp = if kind == Shown::Last {
-                format!("{} \u{b7} {}", league_name(ev.league), fmt_date(ev.ts, offset))
+                format!(
+                    "{} \u{b7} {}",
+                    league_name(ev.league),
+                    fmt_date(ev.ts, offset)
+                )
             } else {
                 league_name(ev.league).to_string()
             };
@@ -1052,7 +1080,9 @@ fn draw_match(ctx: &mut DrawCtx, area: Rect, snap: &Snapshot, ev: &Event, kind: 
 
 /// "Last: W 2-0 Istanbul BB" with a colored result; dropped if it does not fit.
 fn draw_last_line(ctx: &mut DrawCtx, r: Rect, last: &Event, team: &str) {
-    let Some((res, a, b)) = result_of(last, team) else { return };
+    let Some((res, a, b)) = result_of(last, team) else {
+        return;
+    };
     let (_, opp, _) = ours(last, team);
     let color = match res {
         'W' => theme::ACCENT,
@@ -1093,7 +1123,7 @@ impl Drop for FootballPage {
 impl Page for FootballPage {
     fn title(&self) -> String {
         match &self.state {
-            Load::Ready(Snapshot { name: Some(n), .. }) => n.clone(),
+            Load::Ready(s) => s.name.clone().unwrap_or_else(|| "Football".into()),
             _ => "Football".to_string(),
         }
     }
@@ -1103,7 +1133,7 @@ impl Page for FootballPage {
         while let Ok(msg) = self.rx.try_recv() {
             match msg {
                 Ok(snap) => {
-                    self.state = Load::Ready(snap);
+                    self.state = Load::Ready(Box::new(snap));
                     redraw = true;
                 }
                 Err(_) => {
@@ -1311,7 +1341,12 @@ impl Page for FootballPage {
             let title = self.title();
             ctx.text(
                 &title,
-                Rect::new(title_x, header.y, (header.right() - title_x).max(0.0), header.h),
+                Rect::new(
+                    title_x,
+                    header.y,
+                    (header.right() - title_x).max(0.0),
+                    header.h,
+                ),
                 title_style,
             );
             ctx.text(

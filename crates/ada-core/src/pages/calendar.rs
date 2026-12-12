@@ -22,7 +22,9 @@ const DEL_W: f32 = 20.0;
 const PILL_W: f32 = 30.0;
 const CARD_ACCENT: Color = Color::rgba(0.55, 0.38, 1.0, 1.0);
 
-const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const MONTHS: [&str; 12] = [
+    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+];
 const WEEKDAYS: [&str; 7] = ["M", "T", "W", "T", "F", "S", "S"];
 
 // ---------------------------------------------------------------- dates ----
@@ -81,7 +83,8 @@ impl Date {
     fn weekday(self) -> u32 {
         const T: [i32; 12] = [0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4];
         let y = if self.m < 3 { self.y - 1 } else { self.y };
-        (y + y / 4 - y / 100 + y / 400 + T[(self.m - 1) as usize] + self.d as i32).rem_euclid(7) as u32
+        (y + y / 4 - y / 100 + y / 400 + T[(self.m - 1) as usize] + self.d as i32).rem_euclid(7)
+            as u32
     }
 
     /// 0 = Monday ... 6 = Sunday.
@@ -94,7 +97,8 @@ impl Date {
         let y: i32 = it.next()?.parse().ok()?;
         let m: u32 = it.next()?.parse().ok()?;
         let d: u32 = it.next()?.parse().ok()?;
-        let valid = it.next().is_none() && (1..=12).contains(&m) && (1..=days_in_month(y, m)).contains(&d);
+        let valid =
+            it.next().is_none() && (1..=12).contains(&m) && (1..=days_in_month(y, m)).contains(&d);
         valid.then_some(Date { y, m, d })
     }
 
@@ -105,7 +109,11 @@ impl Date {
 
 fn local_today() -> Date {
     let st = unsafe { GetLocalTime() };
-    Date { y: i32::from(st.wYear), m: u32::from(st.wMonth), d: u32::from(st.wDay) }
+    Date {
+        y: i32::from(st.wYear),
+        m: u32::from(st.wMonth),
+        d: u32::from(st.wDay),
+    }
 }
 
 fn local_now_hhmm() -> String {
@@ -170,7 +178,14 @@ fn layout(area: Rect) -> Layout {
     let lower = Rect::new(rest.x, rest.y + GAP, rest.w, (rest.h - GAP).max(0.0));
     let add = Rect::new(lower.x, lower.bottom() - ADD_H, lower.w, ADD_H);
     let list = Rect::new(lower.x, lower.y, lower.w, (lower.h - ADD_H - 2.0).max(0.0));
-    Layout { strip, label, days, lower, list, add }
+    Layout {
+        strip,
+        label,
+        days,
+        lower,
+        list,
+        add,
+    }
 }
 
 pub struct CalendarPage {
@@ -195,7 +210,11 @@ impl CalendarPage {
                     t => parse_time(t)?,
                 };
                 let title = parts.next()?.trim();
-                (!title.is_empty()).then(|| Event { date, time, title: title.to_string() })
+                (!title.is_empty()).then(|| Event {
+                    date,
+                    time,
+                    title: title.to_string(),
+                })
             })
             .collect();
         Self::sort(&mut events);
@@ -217,14 +236,19 @@ impl CalendarPage {
     }
 
     fn save(&self) {
-        let lines: Vec<String> =
-            self.events.iter().map(|e| format!("{}|{}|{}", e.date.format(), e.time, e.title)).collect();
+        let lines: Vec<String> = self
+            .events
+            .iter()
+            .map(|e| format!("{}|{}|{}", e.date.format(), e.time, e.title))
+            .collect();
         let _ = store::write_lines(FILE, &lines);
     }
 
     /// Indices (into `events`) of the selected day's events, in time order.
     fn day_events(&self) -> Vec<usize> {
-        (0..self.events.len()).filter(|&i| self.events[i].date == self.selected).collect()
+        (0..self.events.len())
+            .filter(|&i| self.events[i].date == self.selected)
+            .collect()
     }
 
     fn has_events(&self, date: Date) -> bool {
@@ -247,7 +271,8 @@ impl CalendarPage {
     }
 
     fn week_start(&self) -> Date {
-        self.selected.add_days(-i64::from(self.selected.monday_index()))
+        self.selected
+            .add_days(-i64::from(self.selected.monday_index()))
     }
 
     fn max_scroll(&self, count: usize) -> f32 {
@@ -284,7 +309,11 @@ impl CalendarPage {
             let i = ((p.y - lay.list.y + self.scroll) / EV_H).floor();
             if i >= 0.0 && (i as usize) < evs.len() {
                 let i = i as usize;
-                return Some(if p.x >= lay.list.right() - DEL_W { Hit::Delete(i) } else { Hit::Event(i) });
+                return Some(if p.x >= lay.list.right() - DEL_W {
+                    Hit::Delete(i)
+                } else {
+                    Hit::Event(i)
+                });
             }
         }
         None
@@ -304,7 +333,11 @@ impl CalendarPage {
         if title.is_empty() {
             return;
         }
-        self.events.push(Event { date: self.selected, time, title });
+        self.events.push(Event {
+            date: self.selected,
+            time,
+            title,
+        });
         Self::sort(&mut self.events);
         self.save();
     }
@@ -358,15 +391,27 @@ impl Page for CalendarPage {
         // Month label (click = back to today).
         let label_hover = self.hover == Some(Hit::Label);
         let month = MONTHS[(self.selected.m.clamp(1, 12) - 1) as usize];
-        let month_color = if label_hover { theme::ACCENT } else { theme::TEXT };
+        let month_color = if label_hover {
+            theme::ACCENT
+        } else {
+            theme::TEXT
+        };
         let (top, bottom) = lay.label.inset(0.0, 4.0).split_top(14.0);
-        ctx.text(month, top, TextStyle::new(12.0, Weight::Semibold, month_color));
-        ctx.text(&self.selected.y.to_string(), bottom, TextStyle::new(10.0, Weight::Regular, theme::TEXT_FAINT));
+        ctx.text(
+            month,
+            top,
+            TextStyle::new(12.0, Weight::Semibold, month_color),
+        );
+        ctx.text(
+            &self.selected.y.to_string(),
+            bottom,
+            TextStyle::new(10.0, Weight::Regular, theme::TEXT_FAINT),
+        );
 
         // Week strip.
         let start = self.week_start();
         let cw = lay.days.w / 7.0;
-        for i in 0..7usize {
+        for (i, weekday) in WEEKDAYS.iter().enumerate() {
             let date = start.add_days(i as i64);
             let cell = Rect::new(lay.days.x + i as f32 * cw, lay.days.y, cw, lay.days.h);
             let selected = date == self.selected;
@@ -381,15 +426,20 @@ impl Page for CalendarPage {
                 ctx.fill_rect(pill, 10.0, fill);
             }
             let (letter_color, num_color, dot_color) = if selected {
-                (theme::BG.with_alpha(0.6), theme::BG, theme::BG.with_alpha(0.7))
+                (
+                    theme::BG.with_alpha(0.6),
+                    theme::BG,
+                    theme::BG.with_alpha(0.7),
+                )
             } else if is_today {
                 (theme::ACCENT, theme::ACCENT, theme::ACCENT)
             } else {
                 (theme::TEXT_FAINT, theme::TEXT, theme::TEXT_DIM)
             };
-            let centered = |size, weight, color| TextStyle::new(size, weight, color).align(Align::Center);
+            let centered =
+                |size, weight, color| TextStyle::new(size, weight, color).align(Align::Center);
             ctx.text(
-                WEEKDAYS[i],
+                weekday,
                 Rect::new(cell.x, cell.y + 3.0, cw, 11.0),
                 centered(9.0, Weight::Medium, letter_color),
             );
@@ -399,7 +449,14 @@ impl Page for CalendarPage {
                 centered(13.0, Weight::Semibold, num_color),
             );
             if self.has_events(date) {
-                ctx.fill_circle(Point { x: cell.center().x, y: cell.bottom() - 3.0 }, 1.5, dot_color);
+                ctx.fill_circle(
+                    Point {
+                        x: cell.center().x,
+                        y: cell.bottom() - 3.0,
+                    },
+                    1.5,
+                    dot_color,
+                );
             }
         }
 
@@ -407,7 +464,17 @@ impl Page for CalendarPage {
         let evs = self.day_events();
         if self.show_empty(evs.len()) {
             let hover = self.hover == Some(Hit::Add);
-            ctx.stroke_rect(lay.lower, 12.0, if hover { theme::TEXT_DIM } else { theme::BORDER }, 1.0, true);
+            ctx.stroke_rect(
+                lay.lower,
+                12.0,
+                if hover {
+                    theme::TEXT_DIM
+                } else {
+                    theme::BORDER
+                },
+                1.0,
+                true,
+            );
             ctx.text(
                 "No events \u{00B7} click to add",
                 lay.lower,
@@ -424,7 +491,12 @@ impl Page for CalendarPage {
         };
         let first = (self.scroll / EV_H).floor().max(0.0) as usize;
         for pos in first..evs.len() {
-            let row = Rect::new(lay.list.x, lay.list.y + pos as f32 * EV_H - self.scroll, lay.list.w, EV_H);
+            let row = Rect::new(
+                lay.list.x,
+                lay.list.y + pos as f32 * EV_H - self.scroll,
+                lay.list.w,
+                EV_H,
+            );
             if row.y >= lay.list.bottom() {
                 break;
             }
@@ -439,12 +511,24 @@ impl Page for CalendarPage {
             } else {
                 (ev.time.as_str(), theme::TEXT_DIM)
             };
-            ctx.text(time, time_rect, TextStyle::new(11.0, Weight::Regular, time_color));
+            ctx.text(
+                time,
+                time_rect,
+                TextStyle::new(11.0, Weight::Regular, time_color),
+            );
             let title_rect = Rect::new(rest.x, rest.y, (rest.w - DEL_W).max(0.0), rest.h);
-            ctx.text(&ev.title, title_rect, TextStyle::new(12.0, Weight::Regular, theme::TEXT));
+            ctx.text(
+                &ev.title,
+                title_rect,
+                TextStyle::new(12.0, Weight::Regular, theme::TEXT),
+            );
             if hovered {
                 let del = Rect::new(row.right() - DEL_W, row.y, DEL_W, EV_H);
-                let color = if self.hover == Some(Hit::Delete(pos)) { theme::DANGER } else { theme::TEXT_DIM };
+                let color = if self.hover == Some(Hit::Delete(pos)) {
+                    theme::DANGER
+                } else {
+                    theme::TEXT_DIM
+                };
                 ctx.text("\u{E711}", del, TextStyle::icon(9.0, color));
             }
         }
@@ -453,7 +537,15 @@ impl Page for CalendarPage {
         // Add-event row.
         let editing = self.field.is_active();
         let hover_add = self.hover == Some(Hit::Add) && !editing;
-        ctx.fill_rect(lay.add, 10.0, if hover_add { theme::CARD_HOVER } else { theme::CARD });
+        ctx.fill_rect(
+            lay.add,
+            10.0,
+            if hover_add {
+                theme::CARD_HOVER
+            } else {
+                theme::CARD
+            },
+        );
         if editing {
             ctx.stroke_rect(lay.add, 10.0, theme::BORDER, 1.0, false);
         }
@@ -461,9 +553,18 @@ impl Page for CalendarPage {
         ctx.text("\u{E710}", icon, TextStyle::icon(10.0, theme::TEXT_DIM));
         let field = Rect::new(field.x, field.y, (field.w - 8.0).max(0.0), field.h);
         if editing {
-            self.field.draw(ctx, field, TextStyle::new(12.0, Weight::Regular, theme::TEXT), "14:30 Title");
+            self.field.draw(
+                ctx,
+                field,
+                TextStyle::new(12.0, Weight::Regular, theme::TEXT),
+                "14:30 Title",
+            );
         } else {
-            ctx.text("Add event\u{2026}", field, TextStyle::new(12.0, Weight::Medium, theme::TEXT_DIM));
+            ctx.text(
+                "Add event\u{2026}",
+                field,
+                TextStyle::new(12.0, Weight::Medium, theme::TEXT_DIM),
+            );
         }
     }
 
@@ -548,7 +649,8 @@ impl Page for CalendarPage {
         let strip_h = 35.0;
         let cw = area.w / 5.0;
         let pill_w = 28.0_f32.min((cw - 2.0).max(0.0));
-        let centered = |size, weight, color| TextStyle::new(size, weight, color).align(Align::Center);
+        let centered =
+            |size, weight, color| TextStyle::new(size, weight, color).align(Align::Center);
         for i in 0..5usize {
             let offset = i as i64 - 2;
             let date = self.today.add_days(offset);
@@ -559,7 +661,11 @@ impl Page for CalendarPage {
                 ctx.fill_rect(pill, 9.0, theme::TEXT);
             }
             let (letter_color, num_color, dot_color) = if is_today {
-                (theme::BG.with_alpha(0.6), theme::BG, theme::BG.with_alpha(0.7))
+                (
+                    theme::BG.with_alpha(0.6),
+                    theme::BG,
+                    theme::BG.with_alpha(0.7),
+                )
             } else {
                 (theme::TEXT_DIM, theme::TEXT, theme::TEXT_DIM)
             };
@@ -574,7 +680,14 @@ impl Page for CalendarPage {
                 centered(13.0, Weight::Semibold, num_color),
             );
             if self.has_events(date) {
-                ctx.fill_circle(Point { x: cell.center().x, y: cell.bottom() - 3.0 }, 1.5, dot_color);
+                ctx.fill_circle(
+                    Point {
+                        x: cell.center().x,
+                        y: cell.bottom() - 3.0,
+                    },
+                    1.5,
+                    dot_color,
+                );
             }
         }
 
@@ -586,10 +699,18 @@ impl Page for CalendarPage {
                 } else {
                     format!("{} {}", ev.time, ev.title)
                 };
-                ctx.text(&line, bottom, TextStyle::new(11.5, Weight::Medium, theme::TEXT));
+                ctx.text(
+                    &line,
+                    bottom,
+                    TextStyle::new(11.5, Weight::Medium, theme::TEXT),
+                );
             }
             None => {
-                ctx.text("Nothing for today", bottom, TextStyle::new(11.5, Weight::Regular, theme::TEXT_DIM));
+                ctx.text(
+                    "Nothing for today",
+                    bottom,
+                    TextStyle::new(11.5, Weight::Regular, theme::TEXT_DIM),
+                );
             }
         }
     }

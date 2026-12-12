@@ -23,7 +23,10 @@ enum Vdf {
 impl Vdf {
     fn get(&self, key: &str) -> Option<&Vdf> {
         match self {
-            Self::Object(entries) => entries.iter().find(|(k, _)| k.eq_ignore_ascii_case(key)).map(|(_, v)| v),
+            Self::Object(entries) => entries
+                .iter()
+                .find(|(k, _)| k.eq_ignore_ascii_case(key))
+                .map(|(_, v)| v),
             Self::Text(_) => None,
         }
     }
@@ -133,7 +136,12 @@ struct Download {
 fn manifest(text: &str) -> Option<Download> {
     let value = parse_vdf(text)?;
     let app = value.get("AppState")?;
-    let number = |key| app.get(key).and_then(Vdf::text).and_then(|s| s.parse().ok()).unwrap_or(0);
+    let number = |key| {
+        app.get(key)
+            .and_then(Vdf::text)
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(0)
+    };
     Some(Download {
         name: app.get("name")?.text()?.to_string(),
         state_flags: number("StateFlags"),
@@ -146,7 +154,10 @@ fn manifest(text: &str) -> Option<Download> {
 
 fn status(download: &Download, age: Duration) -> Option<bool> {
     let paused = download.state_flags & 32 != 0;
-    if download.total == 0 || download.downloaded >= download.total || (!paused && age >= Duration::from_secs(600)) {
+    if download.total == 0
+        || download.downloaded >= download.total
+        || (!paused && age >= Duration::from_secs(600))
+    {
         None
     } else {
         Some(paused || age > Duration::from_secs(90))
@@ -154,11 +165,14 @@ fn status(download: &Download, age: Duration) -> Option<bool> {
 }
 
 fn speed(previous: u64, current: u64, elapsed: Duration) -> Option<f64> {
-    (current >= previous && !elapsed.is_zero()).then(|| (current - previous) as f64 / elapsed.as_secs_f64())
+    (current >= previous && !elapsed.is_zero())
+        .then(|| (current - previous) as f64 / elapsed.as_secs_f64())
 }
 
 fn eta(remaining: u64, speed: Option<f64>) -> Option<u64> {
-    speed.filter(|s| s.is_finite() && *s > 0.0).map(|s| (remaining as f64 / s).ceil() as u64)
+    speed
+        .filter(|s| s.is_finite() && *s > 0.0)
+        .map(|s| (remaining as f64 / s).ceil() as u64)
 }
 
 fn format_size(bytes: f64) -> String {
@@ -187,8 +201,15 @@ fn steam_path() -> Option<PathBuf> {
     let mut data = [0u16; 32768];
     let mut bytes = (data.len() * 2) as u32;
     let result = unsafe {
-        RegGetValueW(HKEY_CURRENT_USER, w!("Software\\Valve\\Steam"), w!("SteamPath"),
-            RRF_RT_REG_SZ, None, Some(data.as_mut_ptr().cast()), Some(&mut bytes))
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            w!("Software\\Valve\\Steam"),
+            w!("SteamPath"),
+            RRF_RT_REG_SZ,
+            None,
+            Some(data.as_mut_ptr().cast()),
+            Some(&mut bytes),
+        )
     };
     if result.is_err() {
         return None;
@@ -210,7 +231,11 @@ impl Cached {
             return;
         }
         if self.download.total == download.total {
-            download.speed = speed(self.previous, download.downloaded, sampled.duration_since(self.sampled));
+            download.speed = speed(
+                self.previous,
+                download.downloaded,
+                sampled.duration_since(self.sampled),
+            );
         }
         self.previous = download.downloaded;
         self.sampled = sampled;
@@ -225,17 +250,25 @@ fn scan(paths: &[PathBuf], cache: &mut HashMap<PathBuf, Cached>) -> Vec<Download
     let mut seen = HashSet::new();
     let mut downloads = Vec::new();
     for library in paths {
-        let Ok(entries) = fs::read_dir(library.join("steamapps")) else { continue };
+        let Ok(entries) = fs::read_dir(library.join("steamapps")) else {
+            continue;
+        };
         for entry in entries.flatten() {
             let path = entry.path();
             let name = entry.file_name();
             let name = name.to_string_lossy();
-            if !name.starts_with("appmanifest_") || !name.ends_with(".acf") || !seen.insert(path.clone()) {
+            if !name.starts_with("appmanifest_")
+                || !name.ends_with(".acf")
+                || !seen.insert(path.clone())
+            {
                 continue;
             }
-            let Ok(modified) = entry.metadata().and_then(|m| m.modified()) else { continue };
+            let Ok(modified) = entry.metadata().and_then(|m| m.modified()) else {
+                continue;
+            };
             if cache.get(&path).map(|c| c.modified) != Some(modified) {
-                let Some(download) = fs::read_to_string(&path).ok().and_then(|s| manifest(&s)) else {
+                let Some(download) = fs::read_to_string(&path).ok().and_then(|s| manifest(&s))
+                else {
                     cache.remove(&path);
                     continue;
                 };
@@ -243,12 +276,22 @@ fn scan(paths: &[PathBuf], cache: &mut HashMap<PathBuf, Cached>) -> Vec<Download
                     cached.update(modified, download, sampled);
                 } else {
                     let previous = download.downloaded;
-                    cache.insert(path.clone(), Cached { modified, download, sampled, previous });
+                    cache.insert(
+                        path.clone(),
+                        Cached {
+                            modified,
+                            download,
+                            sampled,
+                            previous,
+                        },
+                    );
                 }
             }
             if let Some(cached) = cache.get_mut(&path) {
                 let mut download = cached.download.clone();
-                if let Some(paused) = status(&download, now.duration_since(modified).unwrap_or_default()) {
+                if let Some(paused) =
+                    status(&download, now.duration_since(modified).unwrap_or_default())
+                {
                     download.paused = paused;
                     if paused {
                         download.speed = None;
@@ -263,7 +306,11 @@ fn scan(paths: &[PathBuf], cache: &mut HashMap<PathBuf, Cached>) -> Vec<Download
     downloads
 }
 
-fn send_changed(tx: &Sender<Vec<Download>>, last: &mut Vec<Download>, downloads: Vec<Download>) -> Result<bool, mpsc::SendError<Vec<Download>>> {
+fn send_changed(
+    tx: &Sender<Vec<Download>>,
+    last: &mut Vec<Download>,
+    downloads: Vec<Download>,
+) -> Result<bool, mpsc::SendError<Vec<Download>>> {
     if *last == downloads {
         return Ok(false);
     }
@@ -303,18 +350,31 @@ impl GamesPage {
                     library_cache = None;
                 }
                 let downloads = scan(&paths, &mut cache);
-                let interval = if root.is_none() { 300 } else if downloads.iter().any(|d| !d.paused) { 3 } else { 30 };
+                let interval = if root.is_none() {
+                    300
+                } else if downloads.iter().any(|d| !d.paused) {
+                    3
+                } else {
+                    30
+                };
                 match send_changed(&tx, &mut last_sent, downloads) {
                     Ok(true) => waker.wake(),
-                    Ok(false) => {},
+                    Ok(false) => {}
                     Err(_) => break,
                 }
-                if stopped.recv_timeout(Duration::from_secs(interval)) != Err(mpsc::RecvTimeoutError::Timeout) {
+                if stopped.recv_timeout(Duration::from_secs(interval))
+                    != Err(mpsc::RecvTimeoutError::Timeout)
+                {
                     break;
                 }
             }
         });
-        Self { rx, downloads: Vec::new(), scroll: 0.0, _stop: stop }
+        Self {
+            rx,
+            downloads: Vec::new(),
+            scroll: 0.0,
+            _stop: stop,
+        }
     }
 }
 
@@ -333,51 +393,102 @@ impl Page for GamesPage {
     }
 
     fn activity(&self) -> Option<Activity> {
-        (!self.downloads.is_empty()).then_some(Activity { priority: 25, width: 210.0 })
+        (!self.downloads.is_empty()).then_some(Activity {
+            priority: 25,
+            width: 210.0,
+        })
     }
 
     fn draw_activity(&mut self, ctx: &mut DrawCtx, band: Rect) {
-        let Some(download) = self.downloads.first() else { return };
+        let Some(download) = self.downloads.first() else {
+            return;
+        };
         let x = band.x + 8.0;
         let y = band.y + (band.h - 24.0) / 2.0;
-        ctx.text("\u{E896}", Rect::new(x, y, 20.0, 20.0), TextStyle::icon(15.0, theme::ACCENT));
+        ctx.text(
+            "\u{E896}",
+            Rect::new(x, y, 20.0, 20.0),
+            TextStyle::icon(15.0, theme::ACCENT),
+        );
         let width = (band.w - 44.0).max(0.0);
         if width >= 40.0 {
-            let percent = format!("{:.0}%", download.downloaded as f64 / download.total as f64 * 100.0);
+            let percent = format!(
+                "{:.0}%",
+                download.downloaded as f64 / download.total as f64 * 100.0
+            );
             if width >= 90.0 {
-                ctx.text(&download.name, Rect::new(x + 26.0, y, width - 40.0, 20.0), TextStyle::new(11.0, Weight::Medium, theme::TEXT));
+                ctx.text(
+                    &download.name,
+                    Rect::new(x + 26.0, y, width - 40.0, 20.0),
+                    TextStyle::new(11.0, Weight::Medium, theme::TEXT),
+                );
             }
-            ctx.text(&percent, Rect::new(x + 26.0 + width - 40.0, y, 40.0, 20.0), TextStyle::new(11.0, Weight::Medium, theme::TEXT).align(Align::Right));
+            ctx.text(
+                &percent,
+                Rect::new(x + 26.0 + width - 40.0, y, 40.0, 20.0),
+                TextStyle::new(11.0, Weight::Medium, theme::TEXT).align(Align::Right),
+            );
         }
-        progress(ctx, Rect::new(x, y + 22.0, (band.w - 16.0).max(0.0), 3.0), download);
+        progress(
+            ctx,
+            Rect::new(x, y + 22.0, (band.w - 16.0).max(0.0), 3.0),
+            download,
+        );
     }
 
     fn draw(&mut self, ctx: &mut DrawCtx, area: Rect) {
         if self.downloads.is_empty() {
-            ctx.text("No downloads", area, TextStyle::new(13.0, Weight::Medium, theme::TEXT_DIM).align(Align::Center));
+            ctx.text(
+                "No downloads",
+                area,
+                TextStyle::new(13.0, Weight::Medium, theme::TEXT_DIM).align(Align::Center),
+            );
             return;
         }
-        self.scroll = self.scroll.clamp(0.0, (self.downloads.len() as f32 * 58.0 - area.h).max(0.0));
+        self.scroll = self
+            .scroll
+            .clamp(0.0, (self.downloads.len() as f32 * 58.0 - area.h).max(0.0));
         ctx.push_clip(area);
         for (index, download) in self.downloads.iter().enumerate() {
             let y = area.y + index as f32 * 58.0 - self.scroll;
             if y + 58.0 <= area.y || y >= area.bottom() {
                 continue;
             }
-            ctx.text(&download.name, Rect::new(area.x, y, (area.w - 70.0).max(0.0), 20.0), TextStyle::new(13.0, Weight::Medium, theme::TEXT));
-            let label = if download.paused { "Paused".to_string() } else {
-                format!("{:.0}%", download.downloaded as f64 / download.total as f64 * 100.0)
+            ctx.text(
+                &download.name,
+                Rect::new(area.x, y, (area.w - 70.0).max(0.0), 20.0),
+                TextStyle::new(13.0, Weight::Medium, theme::TEXT),
+            );
+            let label = if download.paused {
+                "Paused".to_string()
+            } else {
+                format!(
+                    "{:.0}%",
+                    download.downloaded as f64 / download.total as f64 * 100.0
+                )
             };
-            ctx.text(&label, Rect::new(area.right() - 70.0, y, 70.0, 20.0), TextStyle::new(11.0, Weight::Medium, theme::TEXT_DIM).align(Align::Right));
+            ctx.text(
+                &label,
+                Rect::new(area.right() - 70.0, y, 70.0, 20.0),
+                TextStyle::new(11.0, Weight::Medium, theme::TEXT_DIM).align(Align::Right),
+            );
             progress(ctx, Rect::new(area.x, y + 23.0, area.w, 3.0), download);
-            let mut detail = format!("{} / {}", format_size(download.downloaded as f64), format_size(download.total as f64));
+            let mut detail = format!(
+                "{} / {}",
+                format_size(download.downloaded as f64),
+                format_size(download.total as f64)
+            );
             if let Some(speed) = download.speed {
                 detail.push_str(&format!(" · {}/s", format_size(speed)));
             }
             if let Some(seconds) = eta(download.total - download.downloaded, download.speed) {
                 detail.push_str(&format!(" · {}", format_eta(seconds)));
             }
-            ctx.text(&detail, Rect::new(area.x, y + 29.0, area.w, 20.0), TextStyle::new(11.0, Weight::Regular, theme::TEXT_DIM));
+            ctx.text(
+                &detail,
+                Rect::new(area.x, y + 29.0, area.w, 20.0),
+                TextStyle::new(11.0, Weight::Regular, theme::TEXT_DIM),
+            );
         }
         ctx.pop_clip();
     }
@@ -386,7 +497,8 @@ impl Page for GamesPage {
         if let Mouse::Wheel(p, delta) = ev {
             if area.contains(p) {
                 let before = self.scroll;
-                self.scroll = (self.scroll - delta * 58.0).clamp(0.0, (self.downloads.len() as f32 * 58.0 - area.h).max(0.0));
+                self.scroll = (self.scroll - delta * 58.0)
+                    .clamp(0.0, (self.downloads.len() as f32 * 58.0 - area.h).max(0.0));
                 return before != self.scroll;
             }
         }
@@ -397,8 +509,15 @@ impl Page for GamesPage {
 fn progress(ctx: &mut DrawCtx, area: Rect, download: &Download) {
     ctx.fill_rect(area, 1.5, theme::CARD);
     let fraction = (download.downloaded as f64 / download.total as f64).clamp(0.0, 1.0) as f32;
-    ctx.fill_rect(Rect::new(area.x, area.y, area.w * fraction, area.h), 1.5,
-        if download.paused { theme::TEXT_FAINT } else { theme::ACCENT });
+    ctx.fill_rect(
+        Rect::new(area.x, area.y, area.w * fraction, area.h),
+        1.5,
+        if download.paused {
+            theme::TEXT_FAINT
+        } else {
+            theme::ACCENT
+        },
+    );
 }
 
 #[cfg(test)]
@@ -411,18 +530,33 @@ mod tests {
 
     #[test]
     fn parses_libraries_and_manifest() {
-        let paths = library_paths(Path::new("C:/Steam"), r#""libraryfolders" {
+        let paths = library_paths(
+            Path::new("C:/Steam"),
+            r#""libraryfolders" {
             "0" { "path" "C:/Steam" "apps" { "620" "123" } }
-            "1" { "path" "D:\\Games" } }"#);
-        assert_eq!(paths, vec![PathBuf::from("C:/Steam"), PathBuf::from(r"D:\Games")]);
+            "1" { "path" "D:\\Games" } }"#,
+        );
+        assert_eq!(
+            paths,
+            vec![PathBuf::from("C:/Steam"), PathBuf::from(r"D:\Games")]
+        );
         let app = manifest(MANIFEST).unwrap();
         assert_eq!(app.name, "Portal 2");
-        assert_eq!((app.state_flags, app.total, app.downloaded), (1026, 5_400_000_000, 1_200_000_000));
+        assert_eq!(
+            (app.state_flags, app.total, app.downloaded),
+            (1026, 5_400_000_000, 1_200_000_000)
+        );
     }
 
     #[test]
     fn rejects_malformed_vdf_and_handles_escapes() {
-        for text in ["\"a\" {", "\"a\"", "}", "\"a\" \"unterminated", "\"a\" { \"b\" \"c\""] {
+        for text in [
+            "\"a\" {",
+            "\"a\"",
+            "}",
+            "\"a\" \"unterminated",
+            "\"a\" { \"b\" \"c\"",
+        ] {
             assert!(parse_vdf(text).is_none(), "{text}");
         }
         let parsed = parse_vdf("// comment\n\"a\" \"a\\\"b\"").unwrap();
@@ -451,27 +585,52 @@ mod tests {
         let modified = SystemTime::UNIX_EPOCH;
         let mut app = manifest(MANIFEST).unwrap();
         let previous = app.downloaded;
-        let mut cached = Cached { modified, download: app.clone(), sampled, previous };
+        let mut cached = Cached {
+            modified,
+            download: app.clone(),
+            sampled,
+            previous,
+        };
         cached.update(modified, app.clone(), sampled + Duration::from_secs(3));
         assert_eq!(cached.sampled, sampled);
         assert_eq!(cached.download.speed, None);
         app.downloaded += 300;
-        cached.update(modified + Duration::from_secs(30), app.clone(), sampled + Duration::from_secs(30));
+        cached.update(
+            modified + Duration::from_secs(30),
+            app.clone(),
+            sampled + Duration::from_secs(30),
+        );
         assert_eq!(cached.download.speed, Some(10.0));
         for seconds in [33, 36, 39] {
-            cached.update(cached.modified, app.clone(), sampled + Duration::from_secs(seconds));
+            cached.update(
+                cached.modified,
+                app.clone(),
+                sampled + Duration::from_secs(seconds),
+            );
             assert_eq!(cached.download.speed, Some(10.0));
             assert_eq!(cached.previous, previous + 300);
             assert_eq!(cached.sampled, sampled + Duration::from_secs(30));
         }
         app.downloaded += 600;
-        cached.update(modified + Duration::from_secs(60), app.clone(), sampled + Duration::from_secs(60));
+        cached.update(
+            modified + Duration::from_secs(60),
+            app.clone(),
+            sampled + Duration::from_secs(60),
+        );
         assert_eq!(cached.download.speed, Some(20.0));
         app.downloaded += 60;
-        cached.update(cached.modified, app.clone(), sampled + Duration::from_secs(63));
+        cached.update(
+            cached.modified,
+            app.clone(),
+            sampled + Duration::from_secs(63),
+        );
         assert_eq!(cached.download.speed, Some(20.0));
         app.total += 100;
-        cached.update(modified + Duration::from_secs(66), app, sampled + Duration::from_secs(66));
+        cached.update(
+            modified + Duration::from_secs(66),
+            app,
+            sampled + Duration::from_secs(66),
+        );
         assert_eq!(cached.download.speed, None);
     }
 

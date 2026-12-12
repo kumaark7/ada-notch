@@ -115,8 +115,16 @@ impl Mascot {
     pub fn update(&mut self, dt: f32, idle_ms: u32, eligible: bool, cursor: Point) -> bool {
         // Springs are integrated explicitly: keep the step small and stable.
         // Non-finite inputs would poison every spring permanently.
-        let dt = if dt.is_finite() { dt.clamp(0.0, 0.05) } else { 0.0 };
-        let cursor = if cursor.x.is_finite() && cursor.y.is_finite() { cursor } else { Point::default() };
+        let dt = if dt.is_finite() {
+            dt.clamp(0.0, 0.05)
+        } else {
+            0.0
+        };
+        let cursor = if cursor.x.is_finite() && cursor.y.is_finite() {
+            cursor
+        } else {
+            Point::default()
+        };
         // Wrap the clocks so f32 precision never degrades over long sessions
         // (one-hour period; the sleeping timer only matters modulo the hand cycle).
         self.time = (self.time + dt) % 3600.0;
@@ -335,16 +343,28 @@ impl Mascot {
         ctx.fill_rect_gradient(
             rect,
             r,
-            Point { x: notch.x + shimmer, y: 0.0 },
-            Point { x: notch.right() + shimmer, y: 0.0 },
-            &[(0.0, GLOW_LEFT.with_alpha(g)), (1.0, GLOW_RIGHT.with_alpha(g))],
+            Point {
+                x: notch.x + shimmer,
+                y: 0.0,
+            },
+            Point {
+                x: notch.right() + shimmer,
+                y: 0.0,
+            },
+            &[
+                (0.0, GLOW_LEFT.with_alpha(g)),
+                (1.0, GLOW_RIGHT.with_alpha(g)),
+            ],
         );
         let black = Color::rgba(0.0, 0.0, 0.0, 1.0);
         ctx.fill_rect_gradient(
             rect,
             r,
             Point { x: 0.0, y: notch.y },
-            Point { x: 0.0, y: notch.bottom() },
+            Point {
+                x: 0.0,
+                y: notch.bottom(),
+            },
             &[
                 (0.0, black),
                 (0.45, black.with_alpha(0.6)),
@@ -354,7 +374,11 @@ impl Mascot {
     }
 
     fn draw_eyes(&self, ctx: &mut DrawCtx, cx: f32, cy: f32, vis: f32) {
-        let blink = if self.blink_p >= 0.0 { 1.0 - (self.blink_p * PI).sin() } else { 1.0 };
+        let blink = if self.blink_p >= 0.0 {
+            1.0 - (self.blink_p * PI).sin()
+        } else {
+            1.0
+        };
         let open = self.open.value.clamp(0.0, 1.2) * blink;
         let ry = (open * EYE_RY_MAX).max(EYE_RY_MIN);
         let norm = (ry / EYE_RY_MAX).clamp(0.0, 1.0);
@@ -377,14 +401,29 @@ impl Mascot {
             );
 
             if happy < 0.99 {
-                ctx.fill_ellipse(c, EYE_RX, ry, Color::rgba(1.0, 1.0, 1.0, (1.0 - happy) * vis));
+                ctx.fill_ellipse(
+                    c,
+                    EYE_RX,
+                    ry,
+                    Color::rgba(1.0, 1.0, 1.0, (1.0 - happy) * vis),
+                );
             }
             if happy > 0.01 {
                 // "^" as the top of a circle: chord == eye width, apex a bit above the eye line.
                 // Peaked "^": ~10 DIP wide, ~3 DIP tall, thick stroke.
                 let r = 5.6 * (0.8 + 0.2 * happy);
-                let arc_center = Point { x: ex, y: ey - 2.2 + r };
-                ctx.stroke_arc(arc_center, r, 205.0, 130.0, Color::rgba(1.0, 1.0, 1.0, happy * vis), 3.2);
+                let arc_center = Point {
+                    x: ex,
+                    y: ey - 2.2 + r,
+                };
+                ctx.stroke_arc(
+                    arc_center,
+                    r,
+                    205.0,
+                    130.0,
+                    Color::rgba(1.0, 1.0, 1.0, happy * vis),
+                    3.2,
+                );
             }
         }
     }
@@ -394,7 +433,8 @@ impl Mascot {
         let t = self.timer;
         let write = (t / GREET_WRITE_SECS).clamp(0.0, 1.0);
         let reveal = write * write * (3.0 - 2.0 * write); // smoothstep
-        let fade = 1.0 - ((t - GREET_WRITE_SECS - GREET_HOLD_SECS) / GREET_FADE_SECS).clamp(0.0, 1.0);
+        let fade =
+            1.0 - ((t - GREET_WRITE_SECS - GREET_HOLD_SECS) / GREET_FADE_SECS).clamp(0.0, 1.0);
         let alpha = (vis * fade).clamp(0.0, 1.0);
         if alpha <= 0.0 {
             return;
@@ -411,7 +451,10 @@ impl Mascot {
 
         // Tiny bright pen dot at the writing edge.
         if write < 1.0 {
-            let pen = Point { x: rect.x - 2.0 + edge, y: center.y + 3.0 };
+            let pen = Point {
+                x: rect.x - 2.0 + edge,
+                y: center.y + 3.0,
+            };
             ctx.fill_ellipse(pen, 1.2, 1.2, Color::rgba(1.0, 1.0, 1.0, 0.8 * alpha));
         }
     }
@@ -436,7 +479,10 @@ impl Mascot {
         let left = cx + HAND_DX;
         let top = cy - HAND_SIZE / 2.0;
         // The wrist is the emoji's bottom-left area.
-        let pivot = Point { x: left + 0.30 * HAND_SIZE, y: top + 0.85 * HAND_SIZE };
+        let pivot = Point {
+            x: left + 0.30 * HAND_SIZE,
+            y: top + 0.85 * HAND_SIZE,
+        };
         let angle = HAND_WAVE_DEG * (2.0 * PI * HAND_WAVE_HZ * phase).sin();
 
         ctx.set_transform_rotated(scale, angle, pivot, Point { x: 0.0, y: 0.0 });

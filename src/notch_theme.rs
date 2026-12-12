@@ -40,7 +40,12 @@ pub const WINDOW_H: f32 = 190.0;
 
 pub const HEADER_H: f32 = 30.0;
 /// Page content area, relative to the expanded panel's top-left corner.
-pub const BODY: Rect = Rect { x: 38.0, y: 32.0, w: EXPANDED_W - 76.0, h: BODY_H };
+pub const BODY: Rect = Rect {
+    x: 38.0,
+    y: 32.0,
+    w: EXPANDED_W - 76.0,
+    h: BODY_H,
+};
 pub const ARROW_RADIUS: f32 = 9.0;
 pub const ARROW_INSET: f32 = 18.0;
 pub const DOTS_Y: f32 = 130.0;

@@ -32,7 +32,8 @@ const GLYPH_THUNDERSTORM: &str = "\u{26C8}\u{FE0F}";
 
 // 3D Fluent Emoji weather icons (96x96 PNGs).
 const IMG_CLOUD: &[u8] = include_bytes!("../../assets/weather/cloud_96.png");
-const IMG_CLOUD_LIGHTNING_RAIN: &[u8] = include_bytes!("../../assets/weather/cloud_with_lightning_and_rain_96.png");
+const IMG_CLOUD_LIGHTNING_RAIN: &[u8] =
+    include_bytes!("../../assets/weather/cloud_with_lightning_and_rain_96.png");
 const IMG_CLOUD_RAIN: &[u8] = include_bytes!("../../assets/weather/cloud_with_rain_96.png");
 const IMG_CLOUD_SNOW: &[u8] = include_bytes!("../../assets/weather/cloud_with_snow_96.png");
 const IMG_CRESCENT_MOON: &[u8] = include_bytes!("../../assets/weather/crescent_moon_96.png");
@@ -40,8 +41,10 @@ const IMG_FOG: &[u8] = include_bytes!("../../assets/weather/fog_96.png");
 const IMG_SNOWFLAKE: &[u8] = include_bytes!("../../assets/weather/snowflake_96.png");
 const IMG_SUN: &[u8] = include_bytes!("../../assets/weather/sun_96.png");
 const IMG_SUN_BEHIND_CLOUD: &[u8] = include_bytes!("../../assets/weather/sun_behind_cloud_96.png");
-const IMG_SUN_BEHIND_RAIN_CLOUD: &[u8] = include_bytes!("../../assets/weather/sun_behind_rain_cloud_96.png");
-const IMG_SUN_BEHIND_SMALL_CLOUD: &[u8] = include_bytes!("../../assets/weather/sun_behind_small_cloud_96.png");
+const IMG_SUN_BEHIND_RAIN_CLOUD: &[u8] =
+    include_bytes!("../../assets/weather/sun_behind_rain_cloud_96.png");
+const IMG_SUN_BEHIND_SMALL_CLOUD: &[u8] =
+    include_bytes!("../../assets/weather/sun_behind_small_cloud_96.png");
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum WeatherIcon {
@@ -72,11 +75,32 @@ fn parse_symbol(code: &str) -> (&str, bool) {
 fn classify_symbol(code: &str) -> (WeatherIcon, &'static str) {
     let (base, is_night) = parse_symbol(code);
     if base.starts_with("clearsky") {
-        (if is_night { WeatherIcon::ClearNight } else { WeatherIcon::ClearDay }, "Clear")
+        (
+            if is_night {
+                WeatherIcon::ClearNight
+            } else {
+                WeatherIcon::ClearDay
+            },
+            "Clear",
+        )
     } else if base.starts_with("fair") {
-        (if is_night { WeatherIcon::ClearNight } else { WeatherIcon::ClearDay }, "Fair")
+        (
+            if is_night {
+                WeatherIcon::ClearNight
+            } else {
+                WeatherIcon::ClearDay
+            },
+            "Fair",
+        )
     } else if base.starts_with("partlycloudy") {
-        (if is_night { WeatherIcon::ClearNight } else { WeatherIcon::PartlyCloudy }, "Partly cloudy")
+        (
+            if is_night {
+                WeatherIcon::ClearNight
+            } else {
+                WeatherIcon::PartlyCloudy
+            },
+            "Partly cloudy",
+        )
     } else if base.starts_with("cloudy") {
         (WeatherIcon::Cloudy, "Cloudy")
     } else if base.starts_with("fog") {
@@ -116,7 +140,11 @@ fn weather_icon_bytes(code: &str) -> &'static [u8] {
     let (base, is_night) = parse_symbol(code);
     match classify_symbol(code).0 {
         WeatherIcon::ClearDay => {
-            if base.starts_with("fair") { IMG_SUN_BEHIND_SMALL_CLOUD } else { IMG_SUN }
+            if base.starts_with("fair") {
+                IMG_SUN_BEHIND_SMALL_CLOUD
+            } else {
+                IMG_SUN
+            }
         }
         WeatherIcon::ClearNight => IMG_CRESCENT_MOON,
         WeatherIcon::PartlyCloudy => IMG_SUN_BEHIND_CLOUD,
@@ -130,7 +158,11 @@ fn weather_icon_bytes(code: &str) -> &'static [u8] {
             }
         }
         WeatherIcon::Snow => {
-            if base.contains("heavysnow") { IMG_SNOWFLAKE } else { IMG_CLOUD_SNOW }
+            if base.contains("heavysnow") {
+                IMG_SNOWFLAKE
+            } else {
+                IMG_CLOUD_SNOW
+            }
         }
         WeatherIcon::Thunderstorm => IMG_CLOUD_LIGHTNING_RAIN,
     }
@@ -172,7 +204,9 @@ struct Conditions {
 impl Conditions {
     fn wet(&self) -> bool {
         self.precipitation >= 0.3
-            || ["rain", "snow", "sleet"].iter().any(|s| self.symbol.contains(s))
+            || ["rain", "snow", "sleet"]
+                .iter()
+                .any(|s| self.symbol.contains(s))
     }
 }
 
@@ -193,36 +227,70 @@ struct Alert {
 
 impl Alert {
     fn color(&self) -> Color {
-        if self.kind == AlertKind::Thunderstorm { theme::DANGER } else { theme::WARN }
+        if self.kind == AlertKind::Thunderstorm {
+            theme::DANGER
+        } else {
+            theme::WARN
+        }
     }
 }
 
 fn alert_candidates(current: &Conditions, hourly: &[Conditions]) -> Vec<Alert> {
-    let soon: Vec<_> = hourly.iter()
+    let soon: Vec<_> = hourly
+        .iter()
         .filter(|h| h.time > current.time && h.time <= current.time + 6 * 3_600)
         .collect();
     let mut alerts = Vec::new();
     if current.thunder || current.thunder_6_hours || soon.iter().any(|h| h.thunder) {
-        alerts.push(Alert { kind: AlertKind::Thunderstorm, text: "Thunderstorm".to_string() });
+        alerts.push(Alert {
+            kind: AlertKind::Thunderstorm,
+            text: "Thunderstorm".to_string(),
+        });
     }
     if !current.wet() {
-        if let Some(h) = soon.iter().filter(|h| h.time <= current.time + 2 * 3_600 && h.wet()).min_by_key(|h| h.time) {
+        if let Some(h) = soon
+            .iter()
+            .filter(|h| h.time <= current.time + 2 * 3_600 && h.wet())
+            .min_by_key(|h| h.time)
+        {
             let minutes = (h.time - current.time + 59) / 60;
-            let delay = if minutes % 60 == 0 { format!("{} h", minutes / 60) } else { format!("{minutes} min") };
-            let kind = if h.symbol.contains("snow") { "Snow" } else if h.symbol.contains("sleet") { "Sleet" } else { "Rain" };
-            alerts.push(Alert { kind: AlertKind::Precipitation, text: format!("{kind} in {delay}") });
+            let delay = if minutes % 60 == 0 {
+                format!("{} h", minutes / 60)
+            } else {
+                format!("{minutes} min")
+            };
+            let kind = if h.symbol.contains("snow") {
+                "Snow"
+            } else if h.symbol.contains("sleet") {
+                "Sleet"
+            } else {
+                "Rain"
+            };
+            alerts.push(Alert {
+                kind: AlertKind::Precipitation,
+                text: format!("{kind} in {delay}"),
+            });
         }
     }
     let wind = soon.iter().fold(current.wind, |wind, h| wind.max(h.wind));
     if wind >= 14.0 {
-        alerts.push(Alert { kind: AlertKind::Wind, text: format!("Strong wind {} m/s", wind.round() as i32) });
+        alerts.push(Alert {
+            kind: AlertKind::Wind,
+            text: format!("Strong wind {} m/s", wind.round() as i32),
+        });
     }
     let heat = soon.iter().fold(current.temp, |temp, h| temp.max(h.temp));
     if heat >= 35.0 {
-        alerts.push(Alert { kind: AlertKind::Heat, text: format!("Extreme heat {}°", round_deg(heat)) });
+        alerts.push(Alert {
+            kind: AlertKind::Heat,
+            text: format!("Extreme heat {}°", round_deg(heat)),
+        });
     }
     if current.temp > 0.0 && soon.iter().any(|h| h.temp <= 0.0) {
-        alerts.push(Alert { kind: AlertKind::Frost, text: "Frost tonight".to_string() });
+        alerts.push(Alert {
+            kind: AlertKind::Frost,
+            text: "Frost tonight".to_string(),
+        });
     }
     alerts
 }
@@ -233,7 +301,12 @@ fn alert(current: &Conditions, hourly: &[Conditions]) -> Option<Alert> {
 }
 
 fn dismiss_rect(area: Rect) -> Rect {
-    Rect::new((area.right() - 52.0).max(area.x), area.y, 52.0_f32.min(area.w), 22.0)
+    Rect::new(
+        (area.right() - 52.0).max(area.x),
+        area.y,
+        52.0_f32.min(area.w),
+        22.0,
+    )
 }
 
 const SUMMARY_PARTICLES: usize = 7;
@@ -274,9 +347,17 @@ fn symbol_tint(code: &str) -> Color {
     let (base, is_night) = parse_symbol(code);
 
     if base.starts_with("clearsky") || base.starts_with("fair") {
-        if is_night { rgb(0x26346E) } else { rgb(0xC8742A) }
+        if is_night {
+            rgb(0x26346E)
+        } else {
+            rgb(0xC8742A)
+        }
     } else if base.starts_with("partlycloudy") {
-        if is_night { rgb(0x2E4470) } else { rgb(0x3C6E9E) }
+        if is_night {
+            rgb(0x2E4470)
+        } else {
+            rgb(0x3C6E9E)
+        }
     } else if base.starts_with("cloudy") {
         rgb(0x4E5A68)
     } else if base.starts_with("fog") {
@@ -308,7 +389,7 @@ fn particle_phase(t: f32, index: usize, speed: f32) -> f32 {
 
 fn storm_flash(t: f32) -> bool {
     let cycle = t.rem_euclid(FLASH_PERIOD);
-    cycle >= 1.0 && cycle < 1.0 + FLASH_DURATION
+    (1.0..1.0 + FLASH_DURATION).contains(&cycle)
 }
 
 fn draw_summary_anim(ctx: &mut DrawCtx, band: Rect, anim: SummaryAnim, t: f32) {
@@ -325,7 +406,15 @@ fn draw_summary_anim(ctx: &mut DrawCtx, band: Rect, anim: SummaryAnim, t: f32) {
                 let phase = particle_phase(t, i, 1.3);
                 let x = band.x + (i as f32 + 0.5) * slot_w - (phase - 0.5) * 3.0;
                 let y = band.y - drop_h + phase * (band.h + drop_h);
-                ctx.line(Point { x, y }, Point { x: x - 2.0, y: y + drop_h }, color, 1.2);
+                ctx.line(
+                    Point { x, y },
+                    Point {
+                        x: x - 2.0,
+                        y: y + drop_h,
+                    },
+                    color,
+                    1.2,
+                );
             }
             if anim == SummaryAnim::Thunderstorm && storm_flash(t) {
                 ctx.fill_rect(band, 0.0, Color::rgba(1.0, 1.0, 1.0, 0.15));
@@ -393,29 +482,51 @@ impl WeatherPage {
                 }
             }
         });
-        Self { rx, _stop: stop, state: State::Locating, offline: false, alert: None, dismissed: Vec::new(), epoch: Instant::now() }
+        Self {
+            rx,
+            _stop: stop,
+            state: State::Locating,
+            offline: false,
+            alert: None,
+            dismissed: Vec::new(),
+            epoch: Instant::now(),
+        }
     }
 
     fn update_alert(&mut self) -> bool {
-        let now = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0);
         self.update_alert_at(now)
     }
 
     fn update_alert_at(&mut self, now: i64) -> bool {
-        let State::Ready(w) = &self.state else { return false };
-        let current = w.conditions.iter().rev().find(|h| h.time <= now)
+        let State::Ready(w) = &self.state else {
+            return false;
+        };
+        let current = w
+            .conditions
+            .iter()
+            .rev()
+            .find(|h| h.time <= now)
             .or_else(|| w.conditions.first())
             .filter(|h| !self.offline && (now - h.time).abs() <= 3_600);
         let next = if let Some(current) = current {
             let mut current = current.clone();
             current.time = now;
             let candidates = alert_candidates(&current, &w.conditions);
-            self.dismissed.retain(|kind| candidates.iter().any(|a| a.kind == *kind));
-            candidates.into_iter().find(|a| !self.dismissed.contains(&a.kind))
+            self.dismissed
+                .retain(|kind| candidates.iter().any(|a| a.kind == *kind));
+            candidates
+                .into_iter()
+                .find(|a| !self.dismissed.contains(&a.kind))
         } else {
             None
         };
-        if next == self.alert { return false; }
+        if next == self.alert {
+            return false;
+        }
         self.alert = next;
         true
     }
@@ -462,28 +573,50 @@ impl Page for WeatherPage {
     fn draw(&mut self, ctx: &mut DrawCtx, area: Rect) {
         let weather = match &self.state {
             State::Locating => {
-                ctx.text("Locating…", area, TextStyle::new(13.0, Weight::Medium, theme::TEXT_DIM).align(Align::Center));
+                ctx.text(
+                    "Locating…",
+                    area,
+                    TextStyle::new(13.0, Weight::Medium, theme::TEXT_DIM).align(Align::Center),
+                );
                 return;
             }
             State::Failed => {
-                ctx.text("Weather unavailable", area, TextStyle::new(13.0, Weight::Medium, theme::TEXT_DIM).align(Align::Center));
+                ctx.text(
+                    "Weather unavailable",
+                    area,
+                    TextStyle::new(13.0, Weight::Medium, theme::TEXT_DIM).align(Align::Center),
+                );
                 return;
             }
             State::Ready(w) => w,
         };
 
-        let body = if self.alert.is_some() { area.split_top(22.0).1 } else { area };
+        let body = if self.alert.is_some() {
+            area.split_top(22.0).1
+        } else {
+            area
+        };
         let scale = body.h / area.h.max(1.0);
         let (left, rest) = body.split_left(162.0);
         let (_, card) = rest.split_left(8.0);
 
         let (_, label) = symbol_info(&weather.symbol);
-        draw_weather_icon(ctx, Rect::new(left.x, left.y + 2.0, 42.0, 42.0 * scale), &weather.symbol, 38.0 * scale);
+        draw_weather_icon(
+            ctx,
+            Rect::new(left.x, left.y + 2.0, 42.0, 42.0 * scale),
+            &weather.symbol,
+            38.0 * scale,
+        );
 
         let temp_str = format!("{}°", round_deg(weather.temp));
         ctx.text(
             &temp_str,
-            Rect::new(left.x + 46.0, left.y + 1.0, (left.w - 46.0).max(0.0), 42.0 * scale),
+            Rect::new(
+                left.x + 46.0,
+                left.y + 1.0,
+                (left.w - 46.0).max(0.0),
+                42.0 * scale,
+            ),
             TextStyle::new(28.0 * scale, Weight::Bold, theme::TEXT),
         );
 
@@ -507,8 +640,16 @@ impl Page for WeatherPage {
                 max_cond_w
             };
             let cond_advance = raw_cond_w.min(max_cond_w);
-            ctx.text(&cond_line, Rect::new(sub_rect.x, sub_rect.y, draw_cond_w, sub_rect.h), sub_style);
-            ctx.text(off_str, Rect::new(sub_rect.x + cond_advance, sub_rect.y, off_w, sub_rect.h), off_style);
+            ctx.text(
+                &cond_line,
+                Rect::new(sub_rect.x, sub_rect.y, draw_cond_w, sub_rect.h),
+                sub_style,
+            );
+            ctx.text(
+                off_str,
+                Rect::new(sub_rect.x + cond_advance, sub_rect.y, off_w, sub_rect.h),
+                off_style,
+            );
         } else {
             ctx.text(&cond_line, sub_rect, sub_style);
         }
@@ -540,7 +681,8 @@ impl Page for WeatherPage {
                 ctx.text(
                     &entry.hour,
                     Rect::new(x, inner.y, col_w, 20.0 * scale),
-                    TextStyle::new(11.0 * scale, Weight::Medium, theme::TEXT_DIM).align(Align::Center),
+                    TextStyle::new(11.0 * scale, Weight::Medium, theme::TEXT_DIM)
+                        .align(Align::Center),
                 );
                 draw_weather_icon(
                     ctx,
@@ -552,7 +694,8 @@ impl Page for WeatherPage {
                 ctx.text(
                     &h_temp,
                     Rect::new(x, inner.bottom() - 20.0 * scale, col_w, 20.0 * scale),
-                    TextStyle::new(12.0 * scale, Weight::Semibold, theme::TEXT).align(Align::Center),
+                    TextStyle::new(12.0 * scale, Weight::Semibold, theme::TEXT)
+                        .align(Align::Center),
                 );
             }
         }
@@ -560,9 +703,26 @@ impl Page for WeatherPage {
             let strip = area.split_top(22.0).0;
             ctx.fill_rect(strip, 5.0, theme::CARD);
             let button = dismiss_rect(area);
-            ctx.text("!", Rect::new(strip.x + 4.0, strip.y, 16.0, strip.h), TextStyle::new(13.0, Weight::Bold, a.color()));
-            ctx.text(&a.text, Rect::new(strip.x + 22.0, strip.y, (button.x - strip.x - 26.0).max(0.0), strip.h), TextStyle::new(11.5, Weight::Semibold, a.color()));
-            ctx.text("Dismiss", button, TextStyle::new(10.0, Weight::Medium, theme::TEXT_DIM).align(Align::Center));
+            ctx.text(
+                "!",
+                Rect::new(strip.x + 4.0, strip.y, 16.0, strip.h),
+                TextStyle::new(13.0, Weight::Bold, a.color()),
+            );
+            ctx.text(
+                &a.text,
+                Rect::new(
+                    strip.x + 22.0,
+                    strip.y,
+                    (button.x - strip.x - 26.0).max(0.0),
+                    strip.h,
+                ),
+                TextStyle::new(11.5, Weight::Semibold, a.color()),
+            );
+            ctx.text(
+                "Dismiss",
+                button,
+                TextStyle::new(10.0, Weight::Medium, theme::TEXT_DIM).align(Align::Center),
+            );
         }
     }
 
@@ -580,28 +740,46 @@ impl Page for WeatherPage {
     }
 
     fn activity(&self) -> Option<Activity> {
-        self.alert.as_ref().map(|_| Activity { priority: 35, width: 200.0 })
+        self.alert.as_ref().map(|_| Activity {
+            priority: 35,
+            width: 200.0,
+        })
     }
 
     fn tint(&self) -> Option<Color> {
-        let State::Ready(w) = &self.state else { return None };
+        let State::Ready(w) = &self.state else {
+            return None;
+        };
         Some(tint_for(&w.symbol, self.alert.as_ref().map(|a| a.kind)))
     }
 
     fn draw_summary(&mut self, ctx: &mut DrawCtx, band: Rect) -> bool {
-        let State::Ready(weather) = &self.state else { return false };
+        let State::Ready(weather) = &self.state else {
+            return false;
+        };
         let anim = summary_anim(&weather.symbol);
         draw_summary_anim(ctx, band, anim, self.epoch.elapsed().as_secs_f32());
 
         let (_, label) = symbol_info(&weather.symbol);
-        draw_weather_icon(ctx, Rect::new(band.x + 8.0, band.y, 22.0, band.h), &weather.symbol, 20.0);
+        draw_weather_icon(
+            ctx,
+            Rect::new(band.x + 8.0, band.y, 22.0, band.h),
+            &weather.symbol,
+            20.0,
+        );
 
         let temp_str = format!("{}°", round_deg(weather.temp));
         let temp_style = TextStyle::new(13.0, Weight::Bold, theme::TEXT);
         let temp_x = band.x + 34.0;
         let max_temp_w = (band.right() - temp_x - 6.0).max(0.0);
-        let temp_w = (ctx.measure_text(&temp_str, &temp_style) + 2.0).max(24.0).min(max_temp_w);
-        ctx.text(&temp_str, Rect::new(temp_x, band.y, temp_w, band.h), temp_style);
+        let temp_w = (ctx.measure_text(&temp_str, &temp_style) + 2.0)
+            .max(24.0)
+            .min(max_temp_w);
+        ctx.text(
+            &temp_str,
+            Rect::new(temp_x, band.y, temp_w, band.h),
+            temp_style,
+        );
 
         if band.w >= 120.0 {
             let status = self.alert.as_ref().map_or(label, |a| a.text.as_str());
@@ -625,10 +803,18 @@ impl Page for WeatherPage {
     fn draw_activity(&mut self, ctx: &mut DrawCtx, band: Rect) {
         if let Some(a) = &self.alert {
             let y = band.center().y - 10.0;
-            ctx.text("!", Rect::new(band.x + 8.0, y, 20.0, 20.0), TextStyle::new(16.0, Weight::Bold, a.color()).align(Align::Center));
+            ctx.text(
+                "!",
+                Rect::new(band.x + 8.0, y, 20.0, 20.0),
+                TextStyle::new(16.0, Weight::Bold, a.color()).align(Align::Center),
+            );
             let style = TextStyle::new(12.0, Weight::Semibold, a.color());
             if ctx.measure_text(&a.text, &style) + 2.0 <= band.w - 40.0 {
-                ctx.text(&a.text, Rect::new(band.x + 32.0, y, band.w - 40.0, 20.0), style);
+                ctx.text(
+                    &a.text,
+                    Rect::new(band.x + 32.0, y, band.w - 40.0, 20.0),
+                    style,
+                );
             }
         }
     }
@@ -648,14 +834,19 @@ impl Page for WeatherPage {
                     ctx.text("Weather", header, title_style);
                 } else {
                     let title_w = (ctx.measure_text("Weather", &title_style) + 2.0).min(header.w);
-                    ctx.text("Weather", Rect::new(header.x, header.y, title_w, header.h), title_style);
+                    ctx.text(
+                        "Weather",
+                        Rect::new(header.x, header.y, title_w, header.h),
+                        title_style,
+                    );
                     let city_x = header.x + title_w + 6.0;
                     let city_w = (header.right() - city_x).max(0.0);
                     if city_w > 0.0 {
                         ctx.text(
                             &weather.city,
                             Rect::new(city_x, header.y, city_w, header.h),
-                            TextStyle::new(11.0, Weight::Medium, theme::TEXT_DIM).align(Align::Right),
+                            TextStyle::new(11.0, Weight::Medium, theme::TEXT_DIM)
+                                .align(Align::Right),
                         );
                     }
                 }
@@ -663,7 +854,12 @@ impl Page for WeatherPage {
                 let (_, label) = symbol_info(&weather.symbol);
                 let mid_y = area.y + 22.0;
                 let mid_h = 34.0;
-                draw_weather_icon(ctx, Rect::new(area.x, mid_y, 34.0, mid_h), &weather.symbol, 30.0);
+                draw_weather_icon(
+                    ctx,
+                    Rect::new(area.x, mid_y, 34.0, mid_h),
+                    &weather.symbol,
+                    30.0,
+                );
                 let temp_str = format!("{}°", round_deg(weather.temp));
                 ctx.text(
                     &temp_str,
@@ -671,7 +867,11 @@ impl Page for WeatherPage {
                     TextStyle::new(22.0, Weight::Bold, theme::TEXT),
                 );
 
-                let hl = format!("H {}° L {}°", round_deg(weather.high), round_deg(weather.low));
+                let hl = format!(
+                    "H {}° L {}°",
+                    round_deg(weather.high),
+                    round_deg(weather.low)
+                );
                 let bottom_style = TextStyle::new(11.0, Weight::Medium, theme::TEXT_DIM);
                 let bottom_line = if !label.is_empty() {
                     let full = format!("{label} · {hl}");
@@ -748,10 +948,8 @@ fn local_offset_secs() -> i64 {
         .unwrap_or(0);
     let st = unsafe { GetLocalTime() };
     let local_days = ymd_to_days(st.wYear as i32, st.wMonth as u32, st.wDay as u32);
-    let local_secs = local_days * 86_400
-        + st.wHour as i64 * 3_600
-        + st.wMinute as i64 * 60
-        + st.wSecond as i64;
+    let local_secs =
+        local_days * 86_400 + st.wHour as i64 * 3_600 + st.wMinute as i64 * 60 + st.wSecond as i64;
     let raw = local_secs - utc_secs;
     let q = 900_i64;
     if raw >= 0 {
@@ -781,7 +979,11 @@ fn parse_timestamp(iso: &str) -> Option<i64> {
     let day = iso.get(8..10)?.parse().ok()?;
     let hour: i64 = iso.get(11..13)?.parse().ok()?;
     let minute: i64 = iso.get(14..16)?.parse().ok()?;
-    if !(1..=12).contains(&month) || !(1..=31).contains(&day) || !(0..24).contains(&hour) || !(0..60).contains(&minute) {
+    if !(1..=12).contains(&month)
+        || !(1..=31).contains(&day)
+        || !(0..24).contains(&hour)
+        || !(0..60).contains(&minute)
+    {
         return None;
     }
     Some(ymd_to_days(year, month, day) * 86_400 + hour * 3_600 + minute * 60)
@@ -791,16 +993,25 @@ fn entry_conditions(entry: &Value) -> Option<Conditions> {
     let data = entry.get("data")?;
     let symbol = entry_symbol(entry).to_string();
     let thunder = |period: &str| {
-        data.get(period).and_then(|p| p.get("summary"))
-            .and_then(|s| s.get("symbol_code")).and_then(Value::as_str)
+        data.get(period)
+            .and_then(|p| p.get("summary"))
+            .and_then(|s| s.get("symbol_code"))
+            .and_then(Value::as_str)
             .is_some_and(|s| s.contains("thunder"))
     };
     Some(Conditions {
         time: parse_timestamp(entry.get("time")?.as_str()?)?,
         temp: entry_temp(entry)?,
-        wind: entry_details(entry)?.get("wind_speed").and_then(as_f32).unwrap_or(0.0),
-        precipitation: data.get("next_1_hours").and_then(|p| p.get("details"))
-            .and_then(|d| d.get("precipitation_amount")).and_then(as_f32).unwrap_or(0.0),
+        wind: entry_details(entry)?
+            .get("wind_speed")
+            .and_then(as_f32)
+            .unwrap_or(0.0),
+        precipitation: data
+            .get("next_1_hours")
+            .and_then(|p| p.get("details"))
+            .and_then(|d| d.get("precipitation_amount"))
+            .and_then(as_f32)
+            .unwrap_or(0.0),
         symbol,
         thunder: thunder("next_1_hours"),
         thunder_6_hours: thunder("next_6_hours"),
@@ -808,12 +1019,21 @@ fn entry_conditions(entry: &Value) -> Option<Conditions> {
 }
 
 fn entry_temp(entry: &Value) -> Option<f32> {
-    entry_details(entry)?.get("air_temperature").and_then(as_f32)
+    entry_details(entry)?
+        .get("air_temperature")
+        .and_then(as_f32)
 }
 
 fn entry_symbol(entry: &Value) -> &str {
-    let Some(data) = entry.get("data") else { return "" };
-    let from = |period: &str| data.get(period)?.get("summary")?.get("symbol_code")?.as_str();
+    let Some(data) = entry.get("data") else {
+        return "";
+    };
+    let from = |period: &str| {
+        data.get(period)?
+            .get("summary")?
+            .get("symbol_code")?
+            .as_str()
+    };
     from("next_1_hours")
         .or_else(|| from("next_6_hours"))
         .or_else(|| from("next_12_hours"))
@@ -824,32 +1044,46 @@ fn fetch_weather(location: &mut Option<Location>) -> Result<Weather, String> {
     if location.is_none() {
         *location = Some(fetch_location()?);
     }
-    let loc = location.as_ref().ok_or_else(|| "missing location".to_string())?;
+    let loc = location
+        .as_ref()
+        .ok_or_else(|| "missing location".to_string())?;
     fetch_forecast(loc)
 }
 
 fn fetch_location() -> Result<Location, String> {
     let json = http::get_json("https://ipwho.is/")?;
     if json.get("success").and_then(Value::as_bool) != Some(true) {
-        let msg = json.get("message").and_then(Value::as_str).unwrap_or("location lookup failed");
+        let msg = json
+            .get("message")
+            .and_then(Value::as_str)
+            .unwrap_or("location lookup failed");
         return Err(msg.to_string());
     }
     let latitude = json
         .get("latitude")
         .and_then(Value::as_f64)
-        .filter(|&n| n >= -90.0 && n <= 90.0)
+        .filter(|&n| (-90.0..=90.0).contains(&n))
         .ok_or_else(|| "invalid latitude".to_string())?;
     let longitude = json
         .get("longitude")
         .and_then(Value::as_f64)
-        .filter(|&n| n >= -180.0 && n <= 180.0)
+        .filter(|&n| (-180.0..=180.0).contains(&n))
         .ok_or_else(|| "invalid longitude".to_string())?;
     let city = ["city", "region", "country"]
         .into_iter()
-        .find_map(|k| json.get(k).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()))
+        .find_map(|k| {
+            json.get(k)
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+        })
         .unwrap_or("Local")
         .to_string();
-    Ok(Location { city, latitude, longitude })
+    Ok(Location {
+        city,
+        latitude,
+        longitude,
+    })
 }
 
 fn fetch_forecast(loc: &Location) -> Result<Weather, String> {
@@ -864,10 +1098,14 @@ fn fetch_forecast(loc: &Location) -> Result<Weather, String> {
         .and_then(|p| p.get("timeseries"))
         .and_then(Value::as_array)
         .ok_or_else(|| "missing properties.timeseries".to_string())?;
-    let first = series.first().ok_or_else(|| "empty timeseries".to_string())?;
+    let first = series
+        .first()
+        .ok_or_else(|| "empty timeseries".to_string())?;
 
     let temp = entry_temp(first).ok_or_else(|| "missing air_temperature".to_string())?;
-    let wind_speed = entry_details(first).and_then(|d| d.get("wind_speed")).and_then(as_f32);
+    let wind_speed = entry_details(first)
+        .and_then(|d| d.get("wind_speed"))
+        .and_then(as_f32);
     let feels_like = feels_like_c(temp, wind_speed);
     let symbol = entry_symbol(first).to_string();
 
@@ -883,9 +1121,15 @@ fn fetch_forecast(loc: &Location) -> Result<Weather, String> {
     let offset_secs = local_offset_secs();
     let mut hourly = Vec::with_capacity(HOURLY_COUNT);
     for entry in series.iter().skip(1).take(HOURLY_COUNT) {
-        let Some(time_str) = entry.get("time").and_then(Value::as_str) else { continue };
-        let Some(hour) = parse_local_hour(time_str, offset_secs) else { continue };
-        let Some(h_temp) = entry_temp(entry) else { continue };
+        let Some(time_str) = entry.get("time").and_then(Value::as_str) else {
+            continue;
+        };
+        let Some(hour) = parse_local_hour(time_str, offset_secs) else {
+            continue;
+        };
+        let Some(h_temp) = entry_temp(entry) else {
+            continue;
+        };
         hourly.push(HourForecast {
             hour,
             temp: h_temp,
@@ -911,7 +1155,15 @@ mod tests {
     use super::*;
 
     fn clear(time: i64) -> Conditions {
-        Conditions { time, temp: 20.0, wind: 0.0, precipitation: 0.0, symbol: "clearsky_day".to_string(), thunder: false, thunder_6_hours: false }
+        Conditions {
+            time,
+            temp: 20.0,
+            wind: 0.0,
+            precipitation: 0.0,
+            symbol: "clearsky_day".to_string(),
+            thunder: false,
+            thunder_6_hours: false,
+        }
     }
 
     #[test]
@@ -934,11 +1186,17 @@ mod tests {
         current.temp = 36.0;
         let mut future = clear(2_400);
         future.precipitation = 0.3;
-        assert_eq!(alert(&current, &[future.clone()]).unwrap().text, "Rain in 40 min");
+        assert_eq!(
+            alert(&current, &[future.clone()]).unwrap().text,
+            "Rain in 40 min"
+        );
         future.time = 3_600;
         future.precipitation = 0.0;
         future.symbol = "snow".to_string();
-        assert_eq!(alert(&current, &[future.clone()]).unwrap().text, "Snow in 1 h");
+        assert_eq!(
+            alert(&current, &[future.clone()]).unwrap().text,
+            "Snow in 1 h"
+        );
         future.symbol = "sleet".to_string();
         assert_eq!(alert(&current, &[future]).unwrap().text, "Sleet in 1 h");
     }
@@ -979,7 +1237,10 @@ mod tests {
         current.temp = 1.0;
         let mut future = clear(6 * 3_600);
         future.temp = 0.0;
-        assert_eq!(alert(&current, &[future.clone()]).unwrap().text, "Frost tonight");
+        assert_eq!(
+            alert(&current, &[future.clone()]).unwrap().text,
+            "Frost tonight"
+        );
         future.time += 1;
         assert_eq!(alert(&current, &[future.clone()]), None);
         current.temp = 0.0;
@@ -992,7 +1253,10 @@ mod tests {
         let current = clear(0);
         let mut future = clear(7_200);
         future.precipitation = 0.3;
-        assert_eq!(alert(&current, &[future.clone()]).unwrap().text, "Rain in 2 h");
+        assert_eq!(
+            alert(&current, &[future.clone()]).unwrap().text,
+            "Rain in 2 h"
+        );
         future.time += 1;
         assert_eq!(alert(&current, &[future.clone()]), None);
         future.time = 3_600;
@@ -1021,9 +1285,15 @@ mod tests {
         future.wind = 0.0;
         assert_eq!(alert(&clear(current.time), &[future.clone()]), None);
         future.thunder = true;
-        assert_eq!(alert(&clear(current.time), &[future]).unwrap().kind, AlertKind::Thunderstorm);
+        assert_eq!(
+            alert(&clear(current.time), &[future]).unwrap().kind,
+            AlertKind::Thunderstorm
+        );
         assert_eq!(current.wind, 15.0);
-        assert_eq!(current.time, ymd_to_days(2026, 11, 15) * 86_400 + 12 * 3_600);
+        assert_eq!(
+            current.time,
+            ymd_to_days(2026, 11, 15) * 86_400 + 12 * 3_600
+        );
     }
 
     #[test]
@@ -1037,8 +1307,14 @@ mod tests {
             rx,
             _stop: mpsc::channel().0,
             state: State::Ready(Weather {
-                city: String::new(), temp: 20.0, feels_like: 20.0, symbol: String::new(),
-                high: 20.0, low: 20.0, hourly: Vec::new(), fetched_at: Instant::now(),
+                city: String::new(),
+                temp: 20.0,
+                feels_like: 20.0,
+                symbol: String::new(),
+                high: 20.0,
+                low: 20.0,
+                hourly: Vec::new(),
+                fetched_at: Instant::now(),
                 conditions: vec![current],
             }),
             offline: false,
@@ -1062,7 +1338,9 @@ mod tests {
         assert!(page.alert.is_none());
         assert_eq!(page.dismissed, vec![AlertKind::Wind]);
         page.offline = false;
-        if let State::Ready(w) = &mut page.state { w.conditions[0].time = now + 3_601; }
+        if let State::Ready(w) = &mut page.state {
+            w.conditions[0].time = now + 3_601;
+        }
         assert!(!page.update_alert_at(now));
         assert!(page.alert.is_none());
     }
@@ -1070,15 +1348,23 @@ mod tests {
     #[test]
     fn tick_hides_alert_as_soon_as_data_goes_offline() {
         let (_, rx) = mpsc::channel();
-        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs() as i64;
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_secs() as i64;
         let mut current = clear(now - 60);
         current.wind = 15.0;
         let mut page = WeatherPage {
             rx,
             _stop: mpsc::channel().0,
             state: State::Ready(Weather {
-                city: String::new(), temp: 20.0, feels_like: 20.0, symbol: String::new(),
-                high: 20.0, low: 20.0, hourly: Vec::new(),
+                city: String::new(),
+                temp: 20.0,
+                feels_like: 20.0,
+                symbol: String::new(),
+                high: 20.0,
+                low: 20.0,
+                hourly: Vec::new(),
                 fetched_at: Instant::now() - OFFLINE_AFTER - Duration::from_secs(1),
                 conditions: vec![current],
             }),
@@ -1097,15 +1383,24 @@ mod tests {
     #[test]
     fn dismissal_survives_updates_and_resets_when_condition_ends() {
         let (_, rx) = mpsc::channel();
-        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs() as i64;
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_secs() as i64;
         let mut current = clear(now - 60);
         current.wind = 15.0;
         let mut page = WeatherPage {
             rx,
             _stop: mpsc::channel().0,
             state: State::Ready(Weather {
-                city: String::new(), temp: 20.0, feels_like: 20.0, symbol: String::new(),
-                high: 20.0, low: 20.0, hourly: Vec::new(), fetched_at: Instant::now(),
+                city: String::new(),
+                temp: 20.0,
+                feels_like: 20.0,
+                symbol: String::new(),
+                high: 20.0,
+                low: 20.0,
+                hourly: Vec::new(),
+                fetched_at: Instant::now(),
                 conditions: vec![current],
             }),
             offline: false,
@@ -1114,18 +1409,33 @@ mod tests {
             epoch: Instant::now(),
         };
         assert!(page.update_alert());
-        assert_eq!(page.activity(), Some(Activity { priority: 35, width: 200.0 }));
+        assert_eq!(
+            page.activity(),
+            Some(Activity {
+                priority: 35,
+                width: 200.0
+            })
+        );
         let area = Rect::new(0.0, 0.0, 344.0, 88.0);
-        let mut host = Host { hwnd: Default::default(), want_keyboard: false };
+        let mut host = Host {
+            hwnd: Default::default(),
+            want_keyboard: false,
+        };
         assert!(page.on_mouse(Mouse::Up(dismiss_rect(area).center()), area, &mut host));
         assert_eq!(page.activity(), None);
-        if let State::Ready(w) = &mut page.state { w.conditions[0].wind = 16.0; }
+        if let State::Ready(w) = &mut page.state {
+            w.conditions[0].wind = 16.0;
+        }
         assert!(!page.update_alert());
         assert_eq!(page.activity(), None);
-        if let State::Ready(w) = &mut page.state { w.conditions[0].wind = 0.0; }
+        if let State::Ready(w) = &mut page.state {
+            w.conditions[0].wind = 0.0;
+        }
         page.update_alert();
         assert!(page.dismissed.is_empty());
-        if let State::Ready(w) = &mut page.state { w.conditions[0].wind = 15.0; }
+        if let State::Ready(w) = &mut page.state {
+            w.conditions[0].wind = 15.0;
+        }
         assert!(page.update_alert());
         assert!(page.activity().is_some());
     }
@@ -1134,22 +1444,40 @@ mod tests {
     fn symbol_icons_and_night_variants() {
         assert_eq!(symbol_info("clearsky_night"), (GLYPH_CLEAR_NIGHT, "Clear"));
         assert_eq!(symbol_info("fair_night"), (GLYPH_CLEAR_NIGHT, "Fair"));
-        assert_eq!(symbol_info("partlycloudy_night"), (GLYPH_CLEAR_NIGHT, "Partly cloudy"));
-        assert_eq!(symbol_info("partlycloudy_polartwilight"), (GLYPH_CLEAR_NIGHT, "Partly cloudy"));
+        assert_eq!(
+            symbol_info("partlycloudy_night"),
+            (GLYPH_CLEAR_NIGHT, "Partly cloudy")
+        );
+        assert_eq!(
+            symbol_info("partlycloudy_polartwilight"),
+            (GLYPH_CLEAR_NIGHT, "Partly cloudy")
+        );
         assert_eq!(symbol_info("clearsky_day"), (GLYPH_CLEAR_DAY, "Clear"));
         assert_eq!(symbol_info("fair_day"), (GLYPH_CLEAR_DAY, "Fair"));
-        assert_eq!(symbol_info("partlycloudy_day"), (GLYPH_PARTLY_CLOUDY, "Partly cloudy"));
+        assert_eq!(
+            symbol_info("partlycloudy_day"),
+            (GLYPH_PARTLY_CLOUDY, "Partly cloudy")
+        );
         assert_eq!(symbol_info("rain"), (GLYPH_RAIN, "Rain"));
 
         assert_eq!(classify_symbol("clearsky_day").0, WeatherIcon::ClearDay);
         assert_eq!(classify_symbol("fair_day").0, WeatherIcon::ClearDay);
         assert_eq!(classify_symbol("clearsky_night").0, WeatherIcon::ClearNight);
-        assert_eq!(classify_symbol("partlycloudy_night").0, WeatherIcon::ClearNight);
-        assert_eq!(classify_symbol("partlycloudy_day").0, WeatherIcon::PartlyCloudy);
+        assert_eq!(
+            classify_symbol("partlycloudy_night").0,
+            WeatherIcon::ClearNight
+        );
+        assert_eq!(
+            classify_symbol("partlycloudy_day").0,
+            WeatherIcon::PartlyCloudy
+        );
         assert_eq!(classify_symbol("cloudy").0, WeatherIcon::Cloudy);
         assert_eq!(classify_symbol("lightdrizzle").0, WeatherIcon::Drizzle);
         assert_eq!(classify_symbol("rain").0, WeatherIcon::Rain);
-        assert_eq!(classify_symbol("heavyrainandthunder").0, WeatherIcon::Thunderstorm);
+        assert_eq!(
+            classify_symbol("heavyrainandthunder").0,
+            WeatherIcon::Thunderstorm
+        );
         assert_eq!(classify_symbol("snow_night").0, WeatherIcon::Snow);
         assert_eq!(classify_symbol("sleet").0, WeatherIcon::Snow);
         assert_eq!(classify_symbol("fog").0, WeatherIcon::Fog);
@@ -1194,9 +1522,18 @@ mod tests {
         assert_eq!(tint_for("sleet", None), rgb(0x4F7896));
         assert_eq!(tint_for("fog", None), rgb(0x5A626B));
 
-        assert_eq!(tint_for("clearsky_day", Some(AlertKind::Thunderstorm)), rgb(0x8A2E2E));
-        assert_eq!(tint_for("clearsky_day", Some(AlertKind::Wind)), rgb(0x8A5A1E));
-        assert_eq!(tint_for("rain", Some(AlertKind::Precipitation)), rgb(0x8A5A1E));
+        assert_eq!(
+            tint_for("clearsky_day", Some(AlertKind::Thunderstorm)),
+            rgb(0x8A2E2E)
+        );
+        assert_eq!(
+            tint_for("clearsky_day", Some(AlertKind::Wind)),
+            rgb(0x8A5A1E)
+        );
+        assert_eq!(
+            tint_for("rain", Some(AlertKind::Precipitation)),
+            rgb(0x8A5A1E)
+        );
 
         let (_, rx) = mpsc::channel();
         let mut page = WeatherPage {
@@ -1212,13 +1549,22 @@ mod tests {
         assert!(!page.summary_animating());
 
         page.state = State::Ready(Weather {
-            city: String::new(), temp: 18.0, feels_like: 18.0, symbol: "rain_day".to_string(),
-            high: 18.0, low: 18.0, hourly: Vec::new(), fetched_at: Instant::now(),
+            city: String::new(),
+            temp: 18.0,
+            feels_like: 18.0,
+            symbol: "rain_day".to_string(),
+            high: 18.0,
+            low: 18.0,
+            hourly: Vec::new(),
+            fetched_at: Instant::now(),
             conditions: Vec::new(),
         });
         assert_eq!(page.tint(), Some(rgb(0x2C5F96)));
         assert!(page.summary_animating());
-        page.alert = Some(Alert { kind: AlertKind::Thunderstorm, text: "Thunderstorm".to_string() });
+        page.alert = Some(Alert {
+            kind: AlertKind::Thunderstorm,
+            text: "Thunderstorm".to_string(),
+        });
         assert_eq!(page.tint(), Some(rgb(0x8A2E2E)));
     }
 

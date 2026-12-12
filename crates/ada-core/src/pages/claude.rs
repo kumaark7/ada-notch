@@ -57,15 +57,13 @@ impl ClaudePage {
             })
             .unwrap_or_else(|| crate::store::data_dir().join(DEFAULT_USAGE_FILE));
         let last_minute = unsafe { GetLocalTime() }.wMinute;
-        let mut page = Self {
+        Self {
             path,
             last_stamp: None,
             data: None,
             ticks: 0,
             last_minute,
-        };
-        page.refresh_file();
-        page
+        }
     }
 
     fn refresh_file(&mut self) -> bool {
@@ -79,10 +77,17 @@ impl ClaudePage {
         if self.last_stamp == Some(stamp) {
             return false;
         }
-        let Ok(file) = fs::File::open(&self.path) else { return false };
+        let Ok(file) = fs::File::open(&self.path) else {
+            return false;
+        };
         let mut json = String::new();
-        if meta.len() > USAGE_LIMIT || file.take(USAGE_LIMIT + 1).read_to_string(&mut json).is_err()
-            || json.len() as u64 > USAGE_LIMIT {
+        if meta.len() > USAGE_LIMIT
+            || file
+                .take(USAGE_LIMIT + 1)
+                .read_to_string(&mut json)
+                .is_err()
+            || json.len() as u64 > USAGE_LIMIT
+        {
             return false;
         }
         let Some(parsed) = parse_usage(&json) else {
@@ -99,10 +104,14 @@ impl Page for ClaudePage {
         "Claude".to_string()
     }
 
+    fn tick_when_hidden(&self) -> bool {
+        false
+    }
+
     fn tick(&mut self) -> bool {
         self.ticks = self.ticks.wrapping_add(1);
         let mut redraw = false;
-        if self.ticks % 10 == 0 {
+        if self.ticks == 1 || self.ticks.is_multiple_of(10) {
             redraw |= self.refresh_file();
         }
         let minute = unsafe { GetLocalTime() }.wMinute;
@@ -145,12 +154,18 @@ impl Page for ClaudePage {
         let five_reset = if is_reset(data.five_hour, now_secs) {
             "window reset".to_string()
         } else {
-            data.five_hour.and_then(|w| w.resets_at).map(|t| format_countdown(t, now_secs)).unwrap_or_default()
+            data.five_hour
+                .and_then(|w| w.resets_at)
+                .map(|t| format_countdown(t, now_secs))
+                .unwrap_or_default()
         };
         let week_reset = if is_reset(data.seven_day, now_secs) {
             "window reset".to_string()
         } else {
-            data.seven_day.and_then(|w| w.resets_at).map(|t| format_weekly_reset(t, offset_secs)).unwrap_or_default()
+            data.seven_day
+                .and_then(|w| w.resets_at)
+                .map(|t| format_weekly_reset(t, offset_secs))
+                .unwrap_or_default()
         };
         let five_hour = current_window(data.five_hour, now_secs);
         let seven_day = current_window(data.seven_day, now_secs);
@@ -188,11 +203,22 @@ impl Page for ClaudePage {
     fn draw_card(&mut self, ctx: &mut DrawCtx, area: Rect) {
         ctx.push_clip(area);
         let (header, rest) = area.split_top(18.0);
-        draw_claude_mark(ctx, Point { x: header.x + 8.0, y: header.y + header.h / 2.0 });
+        draw_claude_mark(
+            ctx,
+            Point {
+                x: header.x + 8.0,
+                y: header.y + header.h / 2.0,
+            },
+        );
         let title_x = header.x + 22.0;
         ctx.text(
             "Claude",
-            Rect::new(title_x, header.y, (header.right() - title_x).max(0.0), header.h),
+            Rect::new(
+                title_x,
+                header.y,
+                (header.right() - title_x).max(0.0),
+                header.h,
+            ),
             TextStyle::new(12.5, Weight::Bold, theme::TEXT),
         );
 
@@ -228,7 +254,10 @@ fn is_reset(w: Option<WindowLimit>, now_secs: i64) -> bool {
 
 fn current_window(w: Option<WindowLimit>, now_secs: i64) -> Option<WindowLimit> {
     if is_reset(w, now_secs) {
-        Some(WindowLimit { remaining: 100.0, resets_at: None })
+        Some(WindowLimit {
+            remaining: 100.0,
+            resets_at: None,
+        })
     } else {
         w
     }
@@ -239,7 +268,10 @@ fn draw_claude_mark(ctx: &mut DrawCtx, center: Point) {
         let angle = (i as f32 + 0.5) * (std::f32::consts::TAU / 12.0);
         let len = if i % 2 == 0 { 7.0 } else { 5.0 };
         let (sin, cos) = angle.sin_cos();
-        let end = Point { x: center.x + cos * len, y: center.y + sin * len };
+        let end = Point {
+            x: center.x + cos * len,
+            y: center.y + sin * len,
+        };
         ctx.line(center, end, theme::TEXT, 2.0);
     }
 }
@@ -255,7 +287,10 @@ fn draw_card_row(ctx: &mut DrawCtx, row: Rect, label: &str, limit: Option<Window
         TextStyle::new(10.5, Weight::Medium, theme::TEXT_DIM),
     );
     let (pct_text, pct_color) = match limit {
-        Some(win) => (format!("{:.0}%", win.remaining.clamp(0.0, 100.0)), theme::TEXT),
+        Some(win) => (
+            format!("{:.0}%", win.remaining.clamp(0.0, 100.0)),
+            theme::TEXT,
+        ),
         None => ("—".to_string(), theme::TEXT_DIM),
     };
     ctx.text(
@@ -270,7 +305,11 @@ fn draw_card_row(ctx: &mut DrawCtx, row: Rect, label: &str, limit: Option<Window
         let frac = (win.remaining / 100.0).clamp(0.0, 1.0);
         if frac > 0.0 {
             let fill_w = (bar.w * frac).min(bar.w);
-            ctx.fill_rect(Rect::new(bar.x, bar.y, fill_w, bar.h), radius.min(fill_w * 0.5), theme::TEXT);
+            ctx.fill_rect(
+                Rect::new(bar.x, bar.y, fill_w, bar.h),
+                radius.min(fill_w * 0.5),
+                theme::TEXT,
+            );
         }
     }
 }
@@ -298,7 +337,10 @@ fn draw_window_card(
 
     let radius = 25.0;
     let stroke = 5.0;
-    let ring_center = Point { x: card.x + 11.0 + radius, y: card.center().y };
+    let ring_center = Point {
+        x: card.x + 11.0 + radius,
+        y: card.center().y,
+    };
     let ring_rect = Rect::new(
         ring_center.x - radius,
         ring_center.y - radius,
@@ -353,7 +395,12 @@ fn draw_window_card(
             TextStyle::new(11.0, Weight::Regular, theme::TEXT_DIM),
         );
     } else {
-        ctx.stroke_circle(ring_center, radius, theme::TEXT_FAINT.with_alpha(0.25), stroke);
+        ctx.stroke_circle(
+            ring_center,
+            radius,
+            theme::TEXT_FAINT.with_alpha(0.25),
+            stroke,
+        );
         ctx.text(
             "—",
             ring_rect,
@@ -375,7 +422,10 @@ fn parse_window(v: &Value) -> Option<WindowLimit> {
     let used = v.get("used_percentage")?.as_f64()?;
     let remaining = (100.0 - used).clamp(0.0, 100.0) as f32;
     let resets_at = v.get("resets_at").and_then(json_i64).filter(|&t| t > 0);
-    Some(WindowLimit { remaining, resets_at })
+    Some(WindowLimit {
+        remaining,
+        resets_at,
+    })
 }
 
 fn parse_usage(raw: &str) -> Option<UsageData> {
@@ -393,7 +443,12 @@ fn parse_usage(raw: &str) -> Option<UsageData> {
         .filter(|s| !s.is_empty())
         .map(str::to_string);
     let ts_ms = root.get("ts").and_then(json_i64).filter(|&t| t > 0);
-    Some(UsageData { five_hour, seven_day, model, ts_ms })
+    Some(UsageData {
+        five_hour,
+        seven_day,
+        model,
+        ts_ms,
+    })
 }
 
 fn now_utc_ms() -> i64 {
@@ -418,10 +473,8 @@ fn ymd_to_days(year: i32, month: u32, day: u32) -> i64 {
 fn local_offset_secs(utc_secs: i64) -> i64 {
     let st = unsafe { GetLocalTime() };
     let local_days = ymd_to_days(st.wYear as i32, st.wMonth as u32, st.wDay as u32);
-    let local_secs = local_days * 86_400
-        + st.wHour as i64 * 3_600
-        + st.wMinute as i64 * 60
-        + st.wSecond as i64;
+    let local_secs =
+        local_days * 86_400 + st.wHour as i64 * 3_600 + st.wMinute as i64 * 60 + st.wSecond as i64;
     let raw = local_secs - utc_secs;
     let q = 900_i64;
     if raw >= 0 {

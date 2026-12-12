@@ -11,7 +11,7 @@
 use std::collections::hash_map::DefaultHasher;
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -22,8 +22,9 @@ use windows::Media::Control::{
     CurrentSessionChangedEventArgs, GlobalSystemMediaTransportControlsSession as Session,
     GlobalSystemMediaTransportControlsSessionManager as Manager,
     GlobalSystemMediaTransportControlsSessionMediaProperties as MediaProps,
-    GlobalSystemMediaTransportControlsSessionPlaybackStatus as PlayStatus, MediaPropertiesChangedEventArgs,
-    PlaybackInfoChangedEventArgs, TimelinePropertiesChangedEventArgs,
+    GlobalSystemMediaTransportControlsSessionPlaybackStatus as PlayStatus,
+    MediaPropertiesChangedEventArgs, PlaybackInfoChangedEventArgs,
+    TimelinePropertiesChangedEventArgs,
 };
 use windows::Storage::Streams::DataReader;
 
@@ -39,8 +40,6 @@ const ACTIVITY_W: f32 = 230.0;
 const PAUSE_HOLD: Duration = Duration::from_secs(10);
 /// Worker poll interval (fallback next to the session events).
 const POLL_EVERY: Duration = Duration::from_secs(1);
-/// While the page is on screen and playing, the ticker wakes the shell this often.
-const FAST_TICK: Duration = Duration::from_millis(200);
 const LYRIC_LINE_H: f32 = 19.0;
 const LYRIC_SCROLL_SECS: f32 = 0.35;
 const MAX_THUMB_BYTES: u32 = 8 * 1024 * 1024;
@@ -51,36 +50,6 @@ const GLYPH_NEXT: &str = "\u{E893}";
 const GLYPH_PLAY: &str = "\u{E768}";
 const GLYPH_PAUSE: &str = "\u{E769}";
 const CARD_ACCENT: Color = Color::rgba(0.93, 0.30, 0.62, 1.0);
-
-// ---------------------------------------------------------------------------
-// Shared data between the page, the worker and the ticker
-// ---------------------------------------------------------------------------
-
-struct Shared {
-    epoch: Instant,
-    /// Milliseconds since `epoch` (+1) of the last `draw`; 0 = never.
-    last_draw_ms: AtomicU64,
-    playing: AtomicBool,
-    closed: AtomicBool,
-}
-
-impl Shared {
-    fn touch(&self) {
-        self.last_draw_ms.store(self.epoch.elapsed().as_millis() as u64 + 1, Ordering::Relaxed);
-    }
-
-    fn drawn_recently(&self) -> bool {
-        let last = self.last_draw_ms.load(Ordering::Relaxed);
-        let now = self.epoch.elapsed().as_millis() as u64 + 1;
-        last != 0 && now.saturating_sub(last) < 700
-    }
-
-    /// True while the expanded page is visible and something plays, so it
-    /// should redraw several times per second (progress bar, lyrics).
-    fn wants_fast_redraw(&self) -> bool {
-        self.playing.load(Ordering::Relaxed) && self.drawn_recently()
-    }
-}
 
 #[derive(Clone)]
 enum Lyrics {
@@ -121,12 +90,20 @@ impl Snapshot {
 
 enum Msg {
     Session(Option<Snapshot>),
-    Art { key: u64, bytes: Vec<u8>, tint: Option<Color> },
-    Lyrics { key: u64, lyrics: Lyrics },
+    Art {
+        key: u64,
+        bytes: Vec<u8>,
+        tint: Option<Color>,
+    },
+    Lyrics {
+        key: u64,
+        lyrics: Lyrics,
+    },
 }
 
 enum Cmd {
     Refresh,
+    Lyrics(bool),
     Toggle,
     Next,
     Prev,
@@ -166,21 +143,28 @@ impl Subscription {
 fn subscribe(session: &Session, tx: &Sender<Cmd>) -> [Option<EventRegistrationToken>; 3] {
     let t0 = tx.clone();
     let a = session
-        .MediaPropertiesChanged(&TypedEventHandler::<Session, MediaPropertiesChangedEventArgs>::new(move |_, _| {
-            let _ = t0.send(Cmd::Refresh);
-            Ok(())
-        }))
+        .MediaPropertiesChanged(
+            &TypedEventHandler::<Session, MediaPropertiesChangedEventArgs>::new(move |_, _| {
+                let _ = t0.send(Cmd::Refresh);
+                Ok(())
+            }),
+        )
         .ok();
     let t1 = tx.clone();
     let b = session
-        .PlaybackInfoChanged(&TypedEventHandler::<Session, PlaybackInfoChangedEventArgs>::new(move |_, _| {
-            let _ = t1.send(Cmd::Refresh);
-            Ok(())
-        }))
+        .PlaybackInfoChanged(
+            &TypedEventHandler::<Session, PlaybackInfoChangedEventArgs>::new(move |_, _| {
+                let _ = t1.send(Cmd::Refresh);
+                Ok(())
+            }),
+        )
         .ok();
     let t2 = tx.clone();
     let c = session
-        .TimelinePropertiesChanged(&TypedEventHandler::<Session, TimelinePropertiesChangedEventArgs>::new(move |_, _| {
+        .TimelinePropertiesChanged(&TypedEventHandler::<
+            Session,
+            TimelinePropertiesChangedEventArgs,
+        >::new(move |_, _| {
             let _ = t2.send(Cmd::Refresh);
             Ok(())
         }))
@@ -193,13 +177,17 @@ struct WorkerState {
     key: Option<u64>,
     art_loaded: bool,
     art_tries: u8,
+    lyrics_requested: Option<u64>,
+    lyrics_visible: bool,
     cache: Arc<Mutex<HashMap<u64, Lyrics>>>,
 }
 
 impl WorkerState {
     /// Keeps the session event subscriptions on the current session.
     fn sync_subscription(&mut self, session: Option<&Session>, tx: &Sender<Cmd>) {
-        let id = session.and_then(|s| s.SourceAppUserModelId().ok()).map(|s| s.to_string_lossy());
+        let id = session
+            .and_then(|s| s.SourceAppUserModelId().ok())
+            .map(|s| s.to_string_lossy());
         let same = match (&self.sub, &id) {
             (Some(sub), Some(id)) => &sub.id == id,
             (None, None) => true,
@@ -213,30 +201,44 @@ impl WorkerState {
         }
         if let (Some(session), Some(id)) = (session, id) {
             let tokens = subscribe(session, tx);
-            self.sub = Some(Subscription { session: session.clone(), id, tokens });
+            self.sub = Some(Subscription {
+                session: session.clone(),
+                id,
+                tokens,
+            });
         }
     }
 }
 
-fn run_worker(cmd_rx: Receiver<Cmd>, cmd_tx: Sender<Cmd>, out: Sender<Msg>, shared: Arc<Shared>, waker: Waker) {
+fn run_worker(
+    cmd_rx: Receiver<Cmd>,
+    cmd_tx: Sender<Cmd>,
+    out: Sender<Msg>,
+    closed: Arc<AtomicBool>,
+    waker: Waker,
+) {
     let manager = loop {
-        if shared.closed.load(Ordering::Relaxed) {
+        if closed.load(Ordering::Relaxed) {
             return;
         }
         match Manager::RequestAsync().and_then(worker::wait_for) {
             Ok(m) => break m,
             Err(_) => {
-                if worker::wait(Duration::from_secs(5)) { return; }
+                if worker::wait(Duration::from_secs(5)) {
+                    return;
+                }
             }
         }
     };
 
     let tx = cmd_tx.clone();
     let manager_token = manager
-        .CurrentSessionChanged(&TypedEventHandler::<Manager, CurrentSessionChangedEventArgs>::new(move |_, _| {
-            let _ = tx.send(Cmd::Refresh);
-            Ok(())
-        }))
+        .CurrentSessionChanged(
+            &TypedEventHandler::<Manager, CurrentSessionChangedEventArgs>::new(move |_, _| {
+                let _ = tx.send(Cmd::Refresh);
+                Ok(())
+            }),
+        )
         .ok();
 
     let mut state = WorkerState {
@@ -244,15 +246,29 @@ fn run_worker(cmd_rx: Receiver<Cmd>, cmd_tx: Sender<Cmd>, out: Sender<Msg>, shar
         key: None,
         art_loaded: false,
         art_tries: 0,
+        lyrics_requested: None,
+        lyrics_visible: false,
         cache: Arc::new(Mutex::new(HashMap::new())),
     };
 
-    loop {
-        if shared.closed.load(Ordering::Relaxed) {
+    while refresh(&mut state, &manager, &cmd_tx, &out, &waker) {
+        if closed.load(Ordering::Relaxed) || worker::stopping() {
             break;
         }
         let mut cmds = Vec::new();
-        match cmd_rx.recv_timeout(POLL_EVERY) {
+        let subscribed = manager_token.is_some()
+            && state
+                .sub
+                .as_ref()
+                .is_none_or(|sub| sub.tokens.iter().all(Option::is_some));
+        let pending_art =
+            state.key.is_some() && !state.art_loaded && state.art_tries < MAX_ART_TRIES;
+        let interval = match crate::pages::Profile::active() {
+            crate::pages::Profile::Eco if subscribed && !pending_art => Duration::from_secs(15),
+            crate::pages::Profile::Balanced if subscribed && !pending_art => Duration::from_secs(5),
+            _ => POLL_EVERY,
+        };
+        match cmd_rx.recv_timeout(interval) {
             Ok(c) => cmds.push(c),
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => break,
@@ -260,11 +276,15 @@ fn run_worker(cmd_rx: Receiver<Cmd>, cmd_tx: Sender<Cmd>, out: Sender<Msg>, shar
         while let Ok(c) = cmd_rx.try_recv() {
             cmds.push(c);
         }
-        for cmd in cmds {
-            run_control(&manager, cmd);
-        }
-        if !refresh(&mut state, &manager, &cmd_tx, &out, &waker) {
+        if closed.load(Ordering::Relaxed) || worker::stopping() {
             break;
+        }
+        for cmd in cmds {
+            if let Cmd::Lyrics(visible) = cmd {
+                state.lyrics_visible = visible;
+            } else {
+                run_control(&manager, cmd);
+            }
         }
     }
 
@@ -277,10 +297,12 @@ fn run_worker(cmd_rx: Receiver<Cmd>, cmd_tx: Sender<Cmd>, out: Sender<Msg>, shar
 }
 
 fn run_control(manager: &Manager, cmd: Cmd) {
-    if matches!(cmd, Cmd::Refresh) {
+    if matches!(cmd, Cmd::Refresh | Cmd::Lyrics(_)) {
         return;
     }
-    let Ok(session) = manager.GetCurrentSession() else { return };
+    let Ok(session) = manager.GetCurrentSession() else {
+        return;
+    };
     match cmd {
         Cmd::Toggle => {
             if let Ok(op) = session.TryTogglePlayPauseAsync() {
@@ -297,32 +319,49 @@ fn run_control(manager: &Manager, cmd: Cmd) {
                 let _ = worker::wait_for(op);
             }
         }
-        Cmd::Refresh => {}
+        Cmd::Refresh | Cmd::Lyrics(_) => {}
     }
 }
 
 /// Reads the current session and sends updates. Returns false when the page is gone.
-fn refresh(state: &mut WorkerState, manager: &Manager, cmd_tx: &Sender<Cmd>, out: &Sender<Msg>, waker: &Waker) -> bool {
+fn refresh(
+    state: &mut WorkerState,
+    manager: &Manager,
+    cmd_tx: &Sender<Cmd>,
+    out: &Sender<Msg>,
+    waker: &Waker,
+) -> bool {
     let session = manager.GetCurrentSession().ok();
     state.sync_subscription(session.as_ref(), cmd_tx);
 
     let Some(session) = session else {
-        state.key = None;
+        if state.key.take().is_none() {
+            return true;
+        }
+        state.lyrics_requested = None;
         let alive = out.send(Msg::Session(None)).is_ok();
         waker.wake();
         return alive;
     };
 
-    let props = match session.TryGetMediaPropertiesAsync().and_then(worker::wait_for) {
+    let props = match session
+        .TryGetMediaPropertiesAsync()
+        .and_then(worker::wait_for)
+    {
         Ok(p) => p,
         // Transient failure: keep whatever the page shows.
         Err(_) => return true,
     };
-    let text = |r: windows::core::Result<windows::core::HSTRING>| r.map(|s| s.to_string_lossy()).unwrap_or_default();
+    let text = |r: windows::core::Result<windows::core::HSTRING>| {
+        r.map(|s| s.to_string_lossy()).unwrap_or_default()
+    };
     let title = text(props.Title());
     let artist = text(props.Artist());
     let album = text(props.AlbumTitle());
-    let source = session.SourceAppUserModelId().map(|s| s.to_string_lossy()).unwrap_or_default();
+    let source = session
+        .SourceAppUserModelId()
+        .map(|s| s.to_string_lossy())
+        .unwrap_or_default();
     let playing = session
         .GetPlaybackInfo()
         .and_then(|info| info.PlaybackStatus())
@@ -351,6 +390,12 @@ fn refresh(state: &mut WorkerState, manager: &Manager, cmd_tx: &Sender<Cmd>, out
         state.key = Some(key);
         state.art_loaded = false;
         state.art_tries = 0;
+        state.lyrics_requested = None;
+    }
+    if state.lyrics_requested != Some(key)
+        && (crate::pages::Profile::active() != crate::pages::Profile::Eco || state.lyrics_visible)
+    {
+        state.lyrics_requested = Some(key);
         start_lyrics(state, key, title, artist, album, duration, out, waker);
     }
 
@@ -372,8 +417,11 @@ fn refresh(state: &mut WorkerState, manager: &Manager, cmd_tx: &Sender<Cmd>, out
 /// (position, duration) in seconds. While playing, the position is advanced by
 /// the time since the app last reported it.
 fn read_timeline(session: &Session, playing: bool) -> (f32, f32) {
-    let Ok(tl) = session.GetTimelineProperties() else { return (0.0, 0.0) };
-    let secs = |r: windows::core::Result<TimeSpan>| r.map(|t| t.Duration as f64 / 1e7).unwrap_or(0.0);
+    let Ok(tl) = session.GetTimelineProperties() else {
+        return (0.0, 0.0);
+    };
+    let secs =
+        |r: windows::core::Result<TimeSpan>| r.map(|t| t.Duration as f64 / 1e7).unwrap_or(0.0);
     let start = secs(tl.StartTime());
     let end = secs(tl.EndTime());
     let mut pos = secs(tl.Position()) - start;
@@ -383,7 +431,10 @@ fn read_timeline(session: &Session, playing: bool) -> (f32, f32) {
             let updated = updated.UniversalTime as f64 / 1e7;
             if updated > 0.0 {
                 // FILETIME epoch (1601) is 11 644 473 600 s before the Unix epoch.
-                let now = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0)
+                let now = SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .map(|d| d.as_secs_f64())
+                    .unwrap_or(0.0)
                     + 11_644_473_600.0;
                 let age = now - updated;
                 if (0.0..=600.0).contains(&age) {
@@ -392,7 +443,11 @@ fn read_timeline(session: &Session, playing: bool) -> (f32, f32) {
             }
         }
     }
-    pos = if dur > 0.0 { pos.clamp(0.0, dur) } else { pos.max(0.0) };
+    pos = if dur > 0.0 {
+        pos.clamp(0.0, dur)
+    } else {
+        pos.max(0.0)
+    };
     (pos as f32, dur as f32)
 }
 
@@ -403,7 +458,11 @@ fn read_thumbnail(props: &MediaProps) -> Option<Vec<u8>> {
         return None;
     }
     let reader = DataReader::CreateDataReader(&stream).ok()?;
-    let loaded = worker::wait_load(reader.LoadAsync(size).ok()?, Instant::now() + Duration::from_secs(10)).ok()?;
+    let loaded = worker::wait_load(
+        reader.LoadAsync(size).ok()?,
+        Instant::now() + Duration::from_secs(10),
+    )
+    .ok()?;
     if loaded == 0 {
         return None;
     }
@@ -415,7 +474,10 @@ fn read_thumbnail(props: &MediaProps) -> Option<Vec<u8>> {
 /// Decodes and samples cover art on the media worker, never during drawing.
 fn art_tint(bytes: &[u8]) -> windows::core::Result<Option<Color>> {
     use windows::Win32::Graphics::Imaging::*;
-    use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED};
+    use windows::Win32::System::Com::{
+        CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_INPROC_SERVER,
+        COINIT_MULTITHREADED,
+    };
 
     struct ComGuard;
     impl Drop for ComGuard {
@@ -427,15 +489,24 @@ fn art_tint(bytes: &[u8]) -> windows::core::Result<Option<Color>> {
     unsafe {
         CoInitializeEx(None, COINIT_MULTITHREADED).ok()?;
         let _com = ComGuard;
-        let wic: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?;
+        let wic: IWICImagingFactory =
+            CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?;
         let stream = wic.CreateStream()?;
         stream.InitializeFromMemory(bytes)?;
-        let decoder = wic.CreateDecoderFromStream(&stream, std::ptr::null(), WICDecodeMetadataCacheOnDemand)?;
+        let decoder =
+            wic.CreateDecoderFromStream(&stream, std::ptr::null(), WICDecodeMetadataCacheOnDemand)?;
         let frame = decoder.GetFrame(0)?;
         let scaler = wic.CreateBitmapScaler()?;
         scaler.Initialize(&frame, 32, 32, WICBitmapInterpolationModeFant)?;
         let converter = wic.CreateFormatConverter()?;
-        converter.Initialize(&scaler, &GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, None, 0.0, WICBitmapPaletteTypeCustom)?;
+        converter.Initialize(
+            &scaler,
+            &GUID_WICPixelFormat32bppPBGRA,
+            WICBitmapDitherTypeNone,
+            None,
+            0.0,
+            WICBitmapPaletteTypeCustom,
+        )?;
         let mut pixels = [0u8; 32 * 32 * 4];
         converter.CopyPixels(std::ptr::null(), 32 * 4, &mut pixels)?;
         Ok(dominant_color(&pixels))
@@ -447,7 +518,7 @@ fn dominant_color(pixels: &[u8]) -> Option<Color> {
     let mut buckets = vec![[0.0f32; 5]; 4096];
     let mut total = [0.0f32; 4];
     let mut colorful = false;
-    for p in pixels.chunks_exact(4) {
+    for p in pixels.as_chunks::<4>().0 {
         if p[3] == 0 {
             continue;
         }
@@ -461,8 +532,8 @@ fn dominant_color(pixels: &[u8]) -> Option<Color> {
         let saturation = if max > 0.0 { (max - min) / max } else { 0.0 };
         let brightness = 0.2126 * r + 0.7152 * g + 0.0722 * b;
         colorful |= saturation > 0.15 && brightness >= 0.12;
-        let weight = alpha * saturation.powi(2).max(0.01)
-            * if brightness < 0.12 { 0.02 } else { 1.0 };
+        let weight =
+            alpha * saturation.powi(2).max(0.01) * if brightness < 0.12 { 0.02 } else { 1.0 };
         let index = (((r * 255.0) as usize) >> 4) << 8
             | (((g * 255.0) as usize) >> 4) << 4
             | ((b * 255.0) as usize) >> 4;
@@ -482,9 +553,19 @@ fn dominant_color(pixels: &[u8]) -> Option<Color> {
     }
     if colorful {
         let best = buckets.iter().max_by(|a, b| a[0].total_cmp(&b[0])).unwrap();
-        Some(Color::rgba((best[1] / best[4]).clamp(0.0, 1.0), (best[2] / best[4]).clamp(0.0, 1.0), (best[3] / best[4]).clamp(0.0, 1.0), 1.0))
+        Some(Color::rgba(
+            (best[1] / best[4]).clamp(0.0, 1.0),
+            (best[2] / best[4]).clamp(0.0, 1.0),
+            (best[3] / best[4]).clamp(0.0, 1.0),
+            1.0,
+        ))
     } else {
-        Some(Color::rgba((total[0] / total[3]).clamp(0.0, 1.0), (total[1] / total[3]).clamp(0.0, 1.0), (total[2] / total[3]).clamp(0.0, 1.0), 1.0))
+        Some(Color::rgba(
+            (total[0] / total[3]).clamp(0.0, 1.0),
+            (total[1] / total[3]).clamp(0.0, 1.0),
+            (total[2] / total[3]).clamp(0.0, 1.0),
+            1.0,
+        ))
     }
 }
 
@@ -521,7 +602,10 @@ fn start_lyrics(
     waker: &Waker,
 ) {
     if title.is_empty() {
-        let _ = out.send(Msg::Lyrics { key, lyrics: Lyrics::Missing });
+        let _ = out.send(Msg::Lyrics {
+            key,
+            lyrics: Lyrics::Missing,
+        });
         return;
     }
     let cached = state.cache.lock().ok().and_then(|c| c.get(&key).cloned());
@@ -581,12 +665,8 @@ fn fetch_lyrics(title: &str, artist: &str, album: &str, duration: f32) -> (Lyric
             for item in items {
                 match lyrics_from_value(item) {
                     Some(l @ Lyrics::Synced(_)) => return (l, true),
-                    Some(l) => {
-                        if plain.is_none() {
-                            plain = Some(l);
-                        }
-                    }
-                    None => {}
+                    Some(l) if plain.is_none() => plain = Some(l),
+                    _ => {}
                 }
             }
             if let Some(l) = plain {
@@ -609,7 +689,10 @@ fn lyrics_from_value(v: &Value) -> Option<Lyrics> {
         while lines.last().is_some_and(|l| l.is_empty()) {
             lines.pop();
         }
-        let first = lines.iter().position(|l| !l.is_empty()).unwrap_or(lines.len());
+        let first = lines
+            .iter()
+            .position(|l| !l.is_empty())
+            .unwrap_or(lines.len());
         lines.drain(..first);
         if !lines.is_empty() {
             return Some(Lyrics::Plain(lines));
@@ -718,7 +801,12 @@ struct CardLayout {
 
 fn card_layout(area: Rect) -> CardLayout {
     let art_size = 56.0_f32.min(area.h);
-    let art = Rect::new(area.x, area.y + (area.h - art_size) / 2.0, art_size, art_size);
+    let art = Rect::new(
+        area.x,
+        area.y + (area.h - art_size) / 2.0,
+        art_size,
+        art_size,
+    );
     let bx = art.right() + 10.0;
     let bw = (area.right() - bx).max(0.0);
     let btn_y = area.y + 42.0;
@@ -737,7 +825,7 @@ fn card_layout(area: Rect) -> CardLayout {
 pub struct MediaPage {
     rx: Receiver<Msg>,
     cmd_tx: Sender<Cmd>,
-    shared: Arc<Shared>,
+    closed: Arc<AtomicBool>,
     snap: Option<Snapshot>,
     art: Option<(u64, Vec<u8>, Option<Color>)>,
     lyrics: Lyrics,
@@ -753,35 +841,17 @@ impl MediaPage {
     pub fn new(waker: Waker) -> Self {
         let (tx, rx) = mpsc::channel();
         let (cmd_tx, cmd_rx) = mpsc::channel();
-        let shared = Arc::new(Shared {
-            epoch: Instant::now(),
-            last_draw_ms: AtomicU64::new(0),
-            playing: AtomicBool::new(false),
-            closed: AtomicBool::new(false),
+        let closed = Arc::new(AtomicBool::new(false));
+        let stop = closed.clone();
+        let commands = cmd_tx.clone();
+        worker::spawn("media", move || {
+            run_worker(cmd_rx, commands, tx, stop, waker)
         });
-
-        {
-            let shared = shared.clone();
-            let cmd_tx = cmd_tx.clone();
-            worker::spawn("media", move || run_worker(cmd_rx, cmd_tx, tx, shared, waker));
-        }
-        {
-            let shared = shared.clone();
-            worker::spawn("media-ticker", move || loop {
-                if worker::wait(FAST_TICK) { break; }
-                if shared.closed.load(Ordering::Relaxed) {
-                    break;
-                }
-                if shared.wants_fast_redraw() {
-                    waker.wake();
-                }
-            });
-        }
 
         Self {
             rx,
             cmd_tx,
-            shared,
+            closed,
             snap: None,
             art: None,
             lyrics: Lyrics::Loading,
@@ -835,13 +905,14 @@ impl MediaPage {
         } else if new.is_none() {
             self.paused_since = None;
         }
-        self.shared.playing.store(new_playing, Ordering::Relaxed);
         self.snap = new;
         changed
     }
 
     fn has_track(&self) -> bool {
-        self.snap.as_ref().is_some_and(|s| !s.title.is_empty() || !s.artist.is_empty())
+        self.snap
+            .as_ref()
+            .is_some_and(|s| !s.title.is_empty() || !s.artist.is_empty())
     }
 
     fn hit(&self, p: Point, area: Rect) -> Option<Hit> {
@@ -891,7 +962,6 @@ impl MediaPage {
         } else {
             self.paused_since = Some(Instant::now());
         }
-        self.shared.playing.store(s.playing, Ordering::Relaxed);
     }
 
     /// Album art (or a placeholder) in `r` with rounded corners.
@@ -905,20 +975,29 @@ impl MediaPage {
             }
             None => {
                 ctx.fill_rect(r, radius, theme::CARD);
-                ctx.text(GLYPH_MUSIC, r, TextStyle::icon((r.h * 0.42).max(8.0), theme::TEXT_FAINT));
+                ctx.text(
+                    GLYPH_MUSIC,
+                    r,
+                    TextStyle::icon((r.h * 0.42).max(8.0), theme::TEXT_FAINT),
+                );
             }
         }
     }
 
     fn draw_lyrics(&self, ctx: &mut DrawCtx, view: Rect, pos: f32) {
-        let state_style = TextStyle::new(12.0, Weight::Medium, theme::TEXT_FAINT).align(Align::Center);
+        let state_style =
+            TextStyle::new(12.0, Weight::Medium, theme::TEXT_FAINT).align(Align::Center);
         match &self.lyrics {
             Lyrics::Loading => ctx.text("Loading lyrics…", view, state_style),
             Lyrics::Missing => ctx.text("Lyrics not available", view, state_style),
             Lyrics::Synced(lines) => {
                 let count = lines.len() as i32;
                 let k = lines.partition_point(|(t, _)| *t <= pos) as i32 - 1;
-                let since = if k >= 0 { pos - lines[k as usize].0 } else { f32::MAX };
+                let since = if k >= 0 {
+                    pos - lines[k as usize].0
+                } else {
+                    f32::MAX
+                };
                 let e = ease_out_cubic((since / LYRIC_SCROLL_SECS).clamp(0.0, 1.0));
                 let scroll = (k - 1) as f32 + e;
                 let cy = view.y + view.h / 2.0;
@@ -928,26 +1007,44 @@ impl MediaPage {
                 for i in lo..=hi {
                     let rel = i as f32 - scroll;
                     let d = rel.abs();
-                    let alpha = (1.0 - 0.62 * d.min(1.0)) * (1.0 - (d - 1.0).max(0.0) * 0.5).max(0.0);
+                    let alpha =
+                        (1.0 - 0.62 * d.min(1.0)) * (1.0 - (d - 1.0).max(0.0) * 0.5).max(0.0);
                     if alpha <= 0.01 {
                         continue;
                     }
                     let text = &lines[i as usize].1;
-                    let text = if text.is_empty() { "\u{266A}" } else { text.as_str() };
+                    let text = if text.is_empty() {
+                        "\u{266A}"
+                    } else {
+                        text.as_str()
+                    };
                     let style = if d < 0.5 {
                         TextStyle::new(13.0, Weight::Bold, theme::TEXT.with_alpha(alpha))
                     } else {
                         TextStyle::new(12.0, Weight::Medium, theme::TEXT.with_alpha(alpha))
                     };
-                    ctx.text(text, Rect::new(view.x, cy + rel * LYRIC_LINE_H - 10.0, view.w, 20.0), style);
+                    ctx.text(
+                        text,
+                        Rect::new(view.x, cy + rel * LYRIC_LINE_H - 10.0, view.w, 20.0),
+                        style,
+                    );
                 }
                 ctx.pop_clip();
             }
             Lyrics::Plain(lines) => {
                 ctx.push_clip(view);
                 for (n, line) in lines.iter().skip(self.plain_scroll).take(4).enumerate() {
-                    let r = Rect::new(view.x, view.y + 10.0 + n as f32 * LYRIC_LINE_H - 10.0, view.w, 20.0);
-                    ctx.text(line, r, TextStyle::new(12.0, Weight::Medium, theme::TEXT_DIM));
+                    let r = Rect::new(
+                        view.x,
+                        view.y + 10.0 + n as f32 * LYRIC_LINE_H - 10.0,
+                        view.w,
+                        20.0,
+                    );
+                    ctx.text(
+                        line,
+                        r,
+                        TextStyle::new(12.0, Weight::Medium, theme::TEXT_DIM),
+                    );
                 }
                 ctx.pop_clip();
             }
@@ -964,7 +1061,8 @@ impl MediaPage {
 
 impl Drop for MediaPage {
     fn drop(&mut self) {
-        self.shared.closed.store(true, Ordering::Relaxed);
+        self.closed.store(true, Ordering::Relaxed);
+        let _ = self.cmd_tx.send(Cmd::Refresh);
     }
 }
 
@@ -1012,7 +1110,11 @@ impl Page for MediaPage {
                 }
             }
         }
-        redraw || self.shared.wants_fast_redraw()
+        redraw
+    }
+
+    fn wants_fast_redraw(&self) -> bool {
+        self.snap.as_ref().is_some_and(|snapshot| snapshot.playing)
     }
 
     fn tick(&mut self) -> bool {
@@ -1020,11 +1122,14 @@ impl Page for MediaPage {
     }
 
     fn draw(&mut self, ctx: &mut DrawCtx, area: Rect) {
-        self.shared.touch();
         let s = match &self.snap {
             Some(s) if self.has_track() => s,
             _ => {
-                ctx.text(GLYPH_MUSIC, Rect::new(area.x, area.y + 14.0, area.w, 30.0), TextStyle::icon(24.0, theme::TEXT_FAINT));
+                ctx.text(
+                    GLYPH_MUSIC,
+                    Rect::new(area.x, area.y + 14.0, area.w, 30.0),
+                    TextStyle::icon(24.0, theme::TEXT_FAINT),
+                );
                 ctx.text(
                     "Nothing playing",
                     Rect::new(area.x, area.y + 46.0, area.w, 22.0),
@@ -1044,14 +1149,26 @@ impl Page for MediaPage {
 
         if self.show_lyrics {
             self.draw_lyrics(ctx, l.lyrics, pos);
-            ctx.text("LRCLIB", Rect::new(l.row.x, l.row.y, 56.0, l.row.h), TextStyle::new(9.0, Weight::Medium, theme::TEXT_FAINT));
+            ctx.text(
+                "LRCLIB",
+                Rect::new(l.row.x, l.row.y, 56.0, l.row.h),
+                TextStyle::new(9.0, Weight::Medium, theme::TEXT_FAINT),
+            );
         } else {
             ctx.text(
-                if s.title.is_empty() { "Unknown title" } else { &s.title },
+                if s.title.is_empty() {
+                    "Unknown title"
+                } else {
+                    &s.title
+                },
                 l.title,
                 TextStyle::new(14.0, Weight::Bold, theme::TEXT),
             );
-            let mut artist = if s.artist.is_empty() { source_label(&s.source) } else { s.artist.clone() };
+            let mut artist = if s.artist.is_empty() {
+                source_label(&s.source)
+            } else {
+                s.artist.clone()
+            };
             if !s.album.is_empty() && s.album != s.title {
                 if artist.is_empty() {
                     artist = s.album.clone();
@@ -1059,25 +1176,47 @@ impl Page for MediaPage {
                     artist = format!("{artist} · {}", s.album);
                 }
             }
-            ctx.text(&artist, l.artist, TextStyle::new(12.0, Weight::Regular, theme::TEXT_DIM));
+            ctx.text(
+                &artist,
+                l.artist,
+                TextStyle::new(12.0, Weight::Regular, theme::TEXT_DIM),
+            );
 
             ctx.fill_rect(l.bar, 1.5, theme::CARD_HOVER);
             if s.duration > 0.0 {
                 let frac = (pos / s.duration).clamp(0.0, 1.0);
                 if frac > 0.0 {
-                    ctx.fill_rect(Rect::new(l.bar.x, l.bar.y, (l.bar.w * frac).max(3.0), l.bar.h), 1.5, theme::TEXT);
+                    ctx.fill_rect(
+                        Rect::new(l.bar.x, l.bar.y, (l.bar.w * frac).max(3.0), l.bar.h),
+                        1.5,
+                        theme::TEXT,
+                    );
                 }
                 let time_style = TextStyle::new(10.0, Weight::Medium, theme::TEXT_FAINT);
                 ctx.text(&fmt_time(pos), l.times, time_style);
-                ctx.text(&format!("-{}", fmt_time(s.duration - pos)), l.times, time_style.align(Align::Right));
+                ctx.text(
+                    &format!("-{}", fmt_time(s.duration - pos)),
+                    l.times,
+                    time_style.align(Align::Right),
+                );
             } else {
-                ctx.text(&fmt_time(pos), l.times, TextStyle::new(10.0, Weight::Medium, theme::TEXT_FAINT));
+                ctx.text(
+                    &fmt_time(pos),
+                    l.times,
+                    TextStyle::new(10.0, Weight::Medium, theme::TEXT_FAINT),
+                );
             }
         }
 
         // Transport controls and the lyrics pill.
         self.draw_button(ctx, l.prev, Hit::Prev, GLYPH_PREV, 12.0);
-        self.draw_button(ctx, l.play, Hit::Play, if s.playing { GLYPH_PAUSE } else { GLYPH_PLAY }, 16.0);
+        self.draw_button(
+            ctx,
+            l.play,
+            Hit::Play,
+            if s.playing { GLYPH_PAUSE } else { GLYPH_PLAY },
+            16.0,
+        );
         self.draw_button(ctx, l.next, Hit::Next, GLYPH_NEXT, 12.0);
 
         let pill_bg = if self.show_lyrics {
@@ -1087,9 +1226,17 @@ impl Page for MediaPage {
         } else {
             theme::CARD
         };
-        let pill_fg = if self.show_lyrics { theme::BG } else { theme::TEXT_DIM };
+        let pill_fg = if self.show_lyrics {
+            theme::BG
+        } else {
+            theme::TEXT_DIM
+        };
         ctx.fill_rect(l.pill, 9.0, pill_bg);
-        ctx.text("Lyrics", l.pill, TextStyle::new(10.0, Weight::Semibold, pill_fg).align(Align::Center));
+        ctx.text(
+            "Lyrics",
+            l.pill,
+            TextStyle::new(10.0, Weight::Semibold, pill_fg).align(Align::Center),
+        );
     }
 
     fn on_mouse(&mut self, ev: Mouse, area: Rect, _host: &mut Host) -> bool {
@@ -1104,6 +1251,7 @@ impl Page for MediaPage {
             Mouse::Down(p) | Mouse::DoubleClick(p) => match self.hit(p, area) {
                 Some(Hit::Art) | Some(Hit::LyricsToggle) => {
                     self.show_lyrics = !self.show_lyrics;
+                    let _ = self.cmd_tx.send(Cmd::Lyrics(self.show_lyrics));
                     true
                 }
                 Some(Hit::Play) => {
@@ -1144,7 +1292,10 @@ impl Page for MediaPage {
             return None;
         }
         let active = s.playing || self.paused_since.is_some_and(|t| t.elapsed() < PAUSE_HOLD);
-        active.then_some(Activity { priority: 30, width: ACTIVITY_W })
+        active.then_some(Activity {
+            priority: 30,
+            width: ACTIVITY_W,
+        })
     }
 
     fn tint(&self) -> Option<Color> {
@@ -1179,7 +1330,11 @@ impl Page for MediaPage {
                 MIN_H
             };
             let x = bars_x + i as f32 * (BAR_W + BAR_GAP);
-            ctx.fill_rect(Rect::new(x, cy - h / 2.0, BAR_W, h), BAR_W / 2.0, theme::TEXT);
+            ctx.fill_rect(
+                Rect::new(x, cy - h / 2.0, BAR_W, h),
+                BAR_W / 2.0,
+                theme::TEXT,
+            );
         }
 
         let title_x = art.right() + 8.0;
@@ -1202,7 +1357,6 @@ impl Page for MediaPage {
     }
 
     fn draw_card(&mut self, ctx: &mut DrawCtx, area: Rect) {
-        self.shared.touch();
         let s = match &self.snap {
             Some(s) if self.has_track() => s,
             _ => {
@@ -1227,22 +1381,44 @@ impl Page for MediaPage {
         self.draw_art(ctx, l.art, 10.0, corner);
 
         ctx.text(
-            if s.title.is_empty() { "Unknown title" } else { &s.title },
+            if s.title.is_empty() {
+                "Unknown title"
+            } else {
+                &s.title
+            },
             l.title,
             TextStyle::new(13.0, Weight::Bold, theme::TEXT),
         );
-        let artist = if s.artist.is_empty() { source_label(&s.source) } else { s.artist.clone() };
-        ctx.text(&artist, l.artist, TextStyle::new(11.5, Weight::Regular, theme::TEXT_DIM));
+        let artist = if s.artist.is_empty() {
+            source_label(&s.source)
+        } else {
+            s.artist.clone()
+        };
+        ctx.text(
+            &artist,
+            l.artist,
+            TextStyle::new(11.5, Weight::Regular, theme::TEXT_DIM),
+        );
 
         self.draw_button(ctx, l.prev, Hit::Prev, GLYPH_PREV, 11.0);
-        self.draw_button(ctx, l.play, Hit::Play, if s.playing { GLYPH_PAUSE } else { GLYPH_PLAY }, 14.0);
+        self.draw_button(
+            ctx,
+            l.play,
+            Hit::Play,
+            if s.playing { GLYPH_PAUSE } else { GLYPH_PLAY },
+            14.0,
+        );
         self.draw_button(ctx, l.next, Hit::Next, GLYPH_NEXT, 11.0);
 
         if s.duration > 0.0 {
             ctx.fill_rect(l.bar, 1.25, theme::TEXT.with_alpha(0.22));
             let frac = (pos / s.duration).clamp(0.0, 1.0);
             if frac > 0.0 {
-                ctx.fill_rect(Rect::new(l.bar.x, l.bar.y, (l.bar.w * frac).max(2.5), l.bar.h), 1.25, theme::TEXT);
+                ctx.fill_rect(
+                    Rect::new(l.bar.x, l.bar.y, (l.bar.w * frac).max(2.5), l.bar.h),
+                    1.25,
+                    theme::TEXT,
+                );
             }
         }
     }
@@ -1303,7 +1479,10 @@ mod tests {
         for offset in [54, 57, 62, 65] {
             bmp[offset + 2] = 255;
         }
-        assert_eq!(art_tint(&bmp).unwrap(), Some(Color::rgba(1.0, 0.0, 0.0, 1.0)));
+        assert_eq!(
+            art_tint(&bmp).unwrap(),
+            Some(Color::rgba(1.0, 0.0, 0.0, 1.0))
+        );
     }
 
     #[test]
@@ -1315,12 +1494,7 @@ mod tests {
         let mut page = MediaPage {
             rx,
             cmd_tx,
-            shared: Arc::new(Shared {
-                epoch: now,
-                last_draw_ms: AtomicU64::new(0),
-                playing: AtomicBool::new(true),
-                closed: AtomicBool::new(false),
-            }),
+            closed: Arc::new(AtomicBool::new(false)),
             snap: Some(Snapshot {
                 key: 1,
                 title: "Track".to_string(),
@@ -1375,7 +1549,9 @@ mod tests {
             let s = (max - min) / (1.0 - (2.0 * l - 1.0).abs());
             assert!((0.28 - 1e-6..=0.42 + 1e-6).contains(&l));
             assert!(s <= 0.75 + 1e-6);
-            assert!([shade.r, shade.g, shade.b].iter().all(|v| (0.0..=1.0).contains(v)));
+            assert!([shade.r, shade.g, shade.b]
+                .iter()
+                .all(|v| (0.0..=1.0).contains(v)));
             assert_eq!(shade.a, 1.0);
         }
         let red = pill_shade(Color::rgba(1.0, 0.0, 0.0, 1.0));
@@ -1386,7 +1562,10 @@ mod tests {
     fn dominant_color_prefers_red_over_dark_gray() {
         let mut pixels = [24, 24, 24, 255].repeat(60);
         pixels.extend([0, 0, 255, 255].repeat(40));
-        assert_eq!(dominant_color(&pixels), Some(Color::rgba(1.0, 0.0, 0.0, 1.0)));
+        assert_eq!(
+            dominant_color(&pixels),
+            Some(Color::rgba(1.0, 0.0, 0.0, 1.0))
+        );
     }
 
     #[test]
@@ -1398,7 +1577,10 @@ mod tests {
         assert_eq!(gray.g, gray.b);
         assert_eq!(dominant_color(&[]), None);
         assert_eq!(dominant_color(&[0, 0, 0, 0]), None);
-        assert_eq!(dominant_color(&[0, 0, 128, 128]), Some(Color::rgba(1.0, 0.0, 0.0, 1.0)));
+        assert_eq!(
+            dominant_color(&[0, 0, 128, 128]),
+            Some(Color::rgba(1.0, 0.0, 0.0, 1.0))
+        );
     }
 
     #[test]
@@ -1407,11 +1589,18 @@ mod tests {
             let mut pixels = Vec::new();
             for alpha in 1..=255u8 {
                 for _ in 0..8 {
-                    pixels.extend_from_slice(&[if colorful { alpha / 2 } else { alpha }, if colorful { 0 } else { alpha }, alpha, alpha]);
+                    pixels.extend_from_slice(&[
+                        if colorful { alpha / 2 } else { alpha },
+                        if colorful { 0 } else { alpha },
+                        alpha,
+                        alpha,
+                    ]);
                 }
             }
             let color = dominant_color(&pixels).unwrap();
-            assert!([color.r, color.g, color.b].iter().all(|v| (0.0..=1.0).contains(v)));
+            assert!([color.r, color.g, color.b]
+                .iter()
+                .all(|v| (0.0..=1.0).contains(v)));
         }
     }
 }

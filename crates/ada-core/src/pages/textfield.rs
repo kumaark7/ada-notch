@@ -68,7 +68,10 @@ impl TextField {
     }
 
     fn byte_at(&self, chars: usize) -> usize {
-        self.text.char_indices().nth(chars).map_or(self.text.len(), |(b, _)| b)
+        self.text
+            .char_indices()
+            .nth(chars)
+            .map_or(self.text.len(), |(b, _)| b)
     }
 
     /// Inserts a typed character, or handles Ctrl+C / Ctrl+V; other control
@@ -150,20 +153,36 @@ impl TextField {
     pub fn draw(&self, ctx: &mut DrawCtx, rect: Rect, style: TextStyle, hint: &str) {
         ctx.push_clip(rect);
         if self.text.is_empty() {
-            ctx.text(hint, rect, TextStyle { color: theme::TEXT_FAINT, ..style });
+            ctx.text(
+                hint,
+                rect,
+                TextStyle {
+                    color: theme::TEXT_FAINT,
+                    ..style
+                },
+            );
         }
         let prefix = &self.text[..self.byte_at(self.caret)];
         let caret_x = ctx.measure_text(prefix, &style);
         let total = ctx.measure_text(&self.text, &style);
         let scroll = (caret_x - (rect.w - 3.0)).max(0.0);
         if !self.text.is_empty() {
-            ctx.text(&self.text, Rect::new(rect.x - scroll, rect.y, total + 24.0, rect.h), style);
+            ctx.text(
+                &self.text,
+                Rect::new(rect.x - scroll, rect.y, total + 24.0, rect.h),
+                style,
+            );
         }
         if self.active && self.caret_on {
             let x = rect.x + caret_x - scroll;
             let cy = rect.y + rect.h / 2.0;
             let half = (style.size + 3.0) / 2.0;
-            ctx.line(Point { x, y: cy - half }, Point { x, y: cy + half }, theme::TEXT, 1.0);
+            ctx.line(
+                Point { x, y: cy - half },
+                Point { x, y: cy + half },
+                theme::TEXT,
+                1.0,
+            );
         }
         ctx.pop_clip();
     }

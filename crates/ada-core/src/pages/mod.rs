@@ -19,6 +19,10 @@ mod games;
 mod media;
 mod notifications;
 mod privacy;
+mod profile;
+pub use profile::{
+    feature_enabled, flag_enabled, select_profile, Profile, PROFILE_KEY, PROFILE_OPTIONS,
+};
 mod reminders;
 mod settings;
 mod shelf;
@@ -66,6 +70,16 @@ pub trait Page {
 
     /// Called once per second. Return true if a redraw is needed.
     fn tick(&mut self) -> bool {
+        false
+    }
+
+    /// Background activity pages retain their tick even while hidden.
+    fn tick_when_hidden(&self) -> bool {
+        true
+    }
+
+    /// Requests a sub-second repaint while this page or its card is visible.
+    fn wants_fast_redraw(&self) -> bool {
         false
     }
 
@@ -194,7 +208,11 @@ impl Page for Placeholder {
 
     fn draw(&mut self, ctx: &mut DrawCtx, area: Rect) {
         ctx.stroke_rect(area, 12.0, theme::BORDER, 1.0, true);
-        ctx.text("Coming soon", area, TextStyle::new(13.0, Weight::Medium, theme::TEXT_DIM).align(Align::Center));
+        ctx.text(
+            "Coming soon",
+            area,
+            TextStyle::new(13.0, Weight::Medium, theme::TEXT_DIM).align(Align::Center),
+        );
     }
 }
 
@@ -211,26 +229,84 @@ pub struct Feature {
 /// from [`features`]) to [`build`]. The Settings page itself is always added
 /// last and cannot be turned off.
 pub const ALL_FEATURES: &[Feature] = &[
-    Feature { id: "media", label: "Media & lyrics", make: |w| Box::new(media::MediaPage::new(w)) },
-    Feature { id: "shelf", label: "File shelf", make: |w| Box::new(shelf::ShelfPage::new(w)) },
-    Feature { id: "todo", label: "Todo", make: |w| Box::new(todo::TodoPage::new(w)) },
-    Feature { id: "clipboard", label: "Clipboard history", make: |w| Box::new(clipboard::ClipboardPage::new(w)) },
-    Feature { id: "calendar", label: "Calendar", make: |w| Box::new(calendar::CalendarPage::new(w)) },
-    Feature { id: "focus", label: "Focus timer", make: |w| Box::new(focus::FocusPage::new(w)) },
-    Feature { id: "reminders", label: "Reminders", make: |w| Box::new(reminders::RemindersPage::new(w)) },
-    Feature { id: "weather", label: "Weather", make: |w| Box::new(weather::WeatherPage::new(w)) },
-    Feature { id: "football", label: "Football", make: |w| Box::new(football::FootballPage::new(w)) },
-    Feature { id: "system", label: "System monitor", make: |w| Box::new(system::SystemPage::new(w)) },
-    Feature { id: "claude", label: "Claude usage", make: |w| Box::new(claude::ClaudePage::new(w)) },
-    Feature { id: "notifications", label: "Notifications", make: |w| Box::new(notifications::NotificationsPage::new(w)) },
-    Feature { id: "privacy", label: "Camera & mic", make: |w| Box::new(privacy::PrivacyPage::new(w)) },
-    Feature { id: "games", label: "Game downloads", make: |w| Box::new(games::GamesPage::new(w)) },
+    Feature {
+        id: "media",
+        label: "Media & lyrics",
+        make: |w| Box::new(media::MediaPage::new(w)),
+    },
+    Feature {
+        id: "shelf",
+        label: "File shelf",
+        make: |w| Box::new(shelf::ShelfPage::new(w)),
+    },
+    Feature {
+        id: "todo",
+        label: "Todo",
+        make: |w| Box::new(todo::TodoPage::new(w)),
+    },
+    Feature {
+        id: "clipboard",
+        label: "Clipboard history",
+        make: |w| Box::new(clipboard::ClipboardPage::new(w)),
+    },
+    Feature {
+        id: "calendar",
+        label: "Calendar",
+        make: |w| Box::new(calendar::CalendarPage::new(w)),
+    },
+    Feature {
+        id: "focus",
+        label: "Focus timer",
+        make: |w| Box::new(focus::FocusPage::new(w)),
+    },
+    Feature {
+        id: "reminders",
+        label: "Reminders",
+        make: |w| Box::new(reminders::RemindersPage::new(w)),
+    },
+    Feature {
+        id: "weather",
+        label: "Weather",
+        make: |w| Box::new(weather::WeatherPage::new(w)),
+    },
+    Feature {
+        id: "football",
+        label: "Football",
+        make: |w| Box::new(football::FootballPage::new(w)),
+    },
+    Feature {
+        id: "system",
+        label: "System monitor",
+        make: |w| Box::new(system::SystemPage::new(w)),
+    },
+    Feature {
+        id: "claude",
+        label: "Claude usage",
+        make: |w| Box::new(claude::ClaudePage::new(w)),
+    },
+    Feature {
+        id: "notifications",
+        label: "Notifications",
+        make: |w| Box::new(notifications::NotificationsPage::new(w)),
+    },
+    Feature {
+        id: "privacy",
+        label: "Camera & mic",
+        make: |w| Box::new(privacy::PrivacyPage::new(w)),
+    },
+    Feature {
+        id: "games",
+        label: "Game downloads",
+        make: |w| Box::new(games::GamesPage::new(w)),
+    },
 ];
 
 /// Selects features from [`ALL_FEATURES`] by id, in the order given (unknown
 /// ids are skipped).
 pub fn features(ids: &[&str]) -> Vec<Feature> {
-    ids.iter().filter_map(|id| ALL_FEATURES.iter().find(|f| f.id == *id).copied()).collect()
+    ids.iter()
+        .filter_map(|id| ALL_FEATURES.iter().find(|f| f.id == *id).copied())
+        .collect()
 }
 
 /// An application-specific on/off switch shown on the Settings page after the
@@ -261,8 +337,13 @@ pub const DISABLED_KEY: &str = "disabled";
 
 /// Clipboard history requires an explicit choice on a fresh profile.
 pub fn disabled_ids(value: Option<&String>) -> Vec<String> {
-    value.map_or("clipboard", String::as_str).split(',')
-        .map(str::trim).filter(|id| !id.is_empty()).map(str::to_owned).collect()
+    value
+        .map_or("clipboard", String::as_str)
+        .split(',')
+        .map(str::trim)
+        .filter(|id| !id.is_empty())
+        .map(str::to_owned)
+        .collect()
 }
 
 #[cfg(test)]
@@ -270,7 +351,10 @@ pub fn disabled_ids(value: Option<&String>) -> Vec<String> {
 fn clipboard_starts_disabled_and_can_be_enabled_explicitly() {
     assert_eq!(disabled_ids(None), ["clipboard"]);
     assert!(disabled_ids(Some(&String::new())).is_empty());
-    assert_eq!(disabled_ids(Some(&" weather, clipboard ".into())), ["weather", "clipboard"]);
+    assert_eq!(
+        disabled_ids(Some(&" weather, clipboard ".into())),
+        ["weather", "clipboard"]
+    );
 }
 
 /// Builds the pages of every enabled feature in `features` (disabled ones are
@@ -287,7 +371,12 @@ pub fn build(
     mut existing: Vec<(&'static str, Box<dyn Page>)>,
 ) -> Vec<(&'static str, Box<dyn Page>)> {
     let mut pages: Vec<(&'static str, Box<dyn Page>)> = Vec::new();
-    let mut take = |id: &str| existing.iter().position(|(k, _)| *k == id).map(|i| existing.swap_remove(i).1);
+    let mut take = |id: &str| {
+        existing
+            .iter()
+            .position(|(k, _)| *k == id)
+            .map(|i| existing.swap_remove(i).1)
+    };
     for feature in features {
         if !enabled(feature.id) {
             continue;

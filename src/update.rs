@@ -30,7 +30,11 @@ pub fn parse_version(s: &str) -> Option<(u32, u32, u32)> {
     }
 
     let mut parts = s.strip_prefix('v').unwrap_or(s).split('.');
-    let version = (component(parts.next()?)?, component(parts.next()?)?, component(parts.next()?)?);
+    let version = (
+        component(parts.next()?)?,
+        component(parts.next()?)?,
+        component(parts.next()?)?,
+    );
     parts.next().is_none().then_some(version)
 }
 
@@ -48,11 +52,18 @@ pub fn check_now() {
         return;
     }
     worker::spawn("update", || {
-        let Ok(release) = http::get_json(LATEST_RELEASE) else { return };
-        if release["draft"].as_bool() != Some(false) || release["prerelease"].as_bool() != Some(false) {
+        let Ok(release) = http::get_json(LATEST_RELEASE) else {
+            return;
+        };
+        if release["draft"].as_bool() != Some(false)
+            || release["prerelease"].as_bool() != Some(false)
+        {
             return;
         }
-        let Some((major, minor, patch)) = release["tag_name"].as_str().and_then(parse_version) else { return };
+        let Some((major, minor, patch)) = release["tag_name"].as_str().and_then(parse_version)
+        else {
+            return;
+        };
         // Normalized text, and a URL built here rather than trusting the response.
         let version = format!("{major}.{minor}.{patch}");
         if !is_newer(&version, env!("CARGO_PKG_VERSION")) {
@@ -64,12 +75,21 @@ pub fn check_now() {
         }
         let url = format!("{RELEASES_PAGE}/tag/v{version}");
         let already_available = {
-            let Ok(mut available) = AVAILABLE.lock() else { return };
-            let seen = available.as_ref().is_some_and(|update| update.version == version);
-            *available = Some(Update { version: version.clone(), url });
+            let Ok(mut available) = AVAILABLE.lock() else {
+                return;
+            };
+            let seen = available
+                .as_ref()
+                .is_some_and(|update| update.version == version);
+            *available = Some(Update {
+                version: version.clone(),
+                url,
+            });
             seen
         };
-        if already_available || store::read_text(ANNOUNCED_FILE).is_some_and(|v| v.trim() == version) {
+        if already_available
+            || store::read_text(ANNOUNCED_FILE).is_some_and(|v| v.trim() == version)
+        {
             return;
         }
         let _ = store::write_text(ANNOUNCED_FILE, &version);
@@ -92,7 +112,15 @@ mod tests {
     fn parses_stable_versions() {
         assert_eq!(parse_version("v0.2.1"), Some((0, 2, 1)));
         assert_eq!(parse_version("0.2.1"), Some((0, 2, 1)));
-        for invalid in ["0.2.1-beta", "v0.1.13-preview.1", "garbage", "1.2", "1.2.3.4", "1.+2.3", "4294967296.0.0"] {
+        for invalid in [
+            "0.2.1-beta",
+            "v0.1.13-preview.1",
+            "garbage",
+            "1.2",
+            "1.2.3.4",
+            "1.+2.3",
+            "4294967296.0.0",
+        ] {
             assert_eq!(parse_version(invalid), None);
         }
     }

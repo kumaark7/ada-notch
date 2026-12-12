@@ -148,9 +148,17 @@ Download `FalseLight-Setup-x.y.z.exe` from the [Releases](https://github.com/kum
 
 Settings live in `%APPDATA%\FalseLight\settings.txt` (plain text, one `key=value` per line):
 
+In the Settings page, click **Performance profile** to cycle between Eco, Balanced, and Full.
+
+- **Eco** keeps Media, Notifications, Todo, Calendar, Focus, and Reminders available. It defaults to a static notch while idle and fetches lyrics when you open them.
+- **Balanced** defaults to the common productivity and system pages, with slower fallback media polling.
+- **Full** enables all integration pages and full background system sampling. Clipboard history remains opt-in.
+
 | Key | Description |
 | --- | --- |
-| `disabled` | Clipboard history starts disabled. Comma-separated page IDs to turn off: `media`, `shelf`, `todo`, `clipboard`, `calendar`, `focus`, `reminders`, `weather`, `football`, `system`, `claude`, `notifications`, `privacy`, `games` |
+| `performance_profile` | `eco`, `balanced` (default), or `full` |
+| `feature.<id>` | `1` enables a specific feature and `0` disables it, across all profiles |
+| `disabled` | Previous-format explicit page selection, kept until you choose a profile. Explicit deviations are converted to individual overrides. |
 | `mascot` | `0` turns the idle mascot off |
 | `minimal` | `1` enables minimal-notch mode |
 | `overview_cards` | Comma-separated page IDs shown on the Overview, in order (max 4; default `media,system,calendar,claude`) |

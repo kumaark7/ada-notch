@@ -1,7 +1,6 @@
 //! Todo page: add / edit / check off / delete tasks, persisted in `todo.txt`
 //! (one task per line, `0|title` or `1|title`, 1 = done).
 
-
 use crate::gfx::{Align, Color, DrawCtx, Point, Rect, TextStyle, Weight};
 use crate::pages::{Host, Mouse, Page};
 use crate::store;
@@ -78,7 +77,10 @@ impl TodoPage {
             .filter_map(|line| {
                 let (flag, title) = line.split_once('|')?;
                 let title = title.trim();
-                (!title.is_empty()).then(|| Task { done: flag == "1", title: title.to_string() })
+                (!title.is_empty()).then(|| Task {
+                    done: flag == "1",
+                    title: title.to_string(),
+                })
             })
             .collect();
         Self {
@@ -92,8 +94,11 @@ impl TodoPage {
     }
 
     fn save(&self) {
-        let lines: Vec<String> =
-            self.tasks.iter().map(|t| format!("{}|{}", u8::from(t.done), t.title)).collect();
+        let lines: Vec<String> = self
+            .tasks
+            .iter()
+            .map(|t| format!("{}|{}", u8::from(t.done), t.title))
+            .collect();
         let _ = store::write_lines(FILE, &lines);
     }
 
@@ -160,7 +165,10 @@ impl TodoPage {
         }
         match mode {
             Mode::Add => {
-                self.tasks.push(Task { done: false, title: text });
+                self.tasks.push(Task {
+                    done: false,
+                    title: text,
+                });
                 self.ensure_visible(self.tasks.len() - 1);
                 self.save();
             }
@@ -224,7 +232,15 @@ impl Page for TodoPage {
         // Add field + counter.
         let adding = self.mode == Mode::Add;
         let hover_add = self.hover == Some(Hit::Add) && !adding;
-        ctx.fill_rect(lay.add, 12.0, if hover_add { theme::CARD_HOVER } else { theme::CARD });
+        ctx.fill_rect(
+            lay.add,
+            12.0,
+            if hover_add {
+                theme::CARD_HOVER
+            } else {
+                theme::CARD
+            },
+        );
         if adding {
             ctx.stroke_rect(lay.add, 12.0, theme::BORDER, 1.0, false);
         }
@@ -233,9 +249,14 @@ impl Page for TodoPage {
         let field = Rect::new(field.x, field.y, (field.w - 8.0).max(0.0), field.h);
         let field_style = TextStyle::new(12.0, Weight::Regular, theme::TEXT);
         if adding {
-            self.field.draw(ctx, field, field_style, "Add a task\u{2026}");
+            self.field
+                .draw(ctx, field, field_style, "Add a task\u{2026}");
         } else {
-            ctx.text("Add a task\u{2026}", field, TextStyle::new(12.0, Weight::Medium, theme::TEXT_DIM));
+            ctx.text(
+                "Add a task\u{2026}",
+                field,
+                TextStyle::new(12.0, Weight::Medium, theme::TEXT_DIM),
+            );
         }
         let done = self.tasks.iter().filter(|t| t.done).count();
         ctx.text(
@@ -246,7 +267,11 @@ impl Page for TodoPage {
 
         // Task list.
         if self.tasks.is_empty() {
-            ctx.text("No tasks.", lay.list, TextStyle::new(12.0, Weight::Regular, theme::TEXT_FAINT).align(Align::Center));
+            ctx.text(
+                "No tasks.",
+                lay.list,
+                TextStyle::new(12.0, Weight::Regular, theme::TEXT_FAINT).align(Align::Center),
+            );
             return;
         }
         ctx.push_clip(lay.list);
@@ -260,39 +285,84 @@ impl Page for TodoPage {
             let renaming = self.mode == Mode::Rename(i);
             let hovered = hovered_row == Some(i);
             if renaming || hovered {
-                ctx.fill_rect(row, 6.0, if renaming { theme::CARD_HOVER } else { theme::CARD });
+                ctx.fill_rect(
+                    row,
+                    6.0,
+                    if renaming {
+                        theme::CARD_HOVER
+                    } else {
+                        theme::CARD
+                    },
+                );
             }
             let task = &self.tasks[i];
 
             // Round checkbox.
-            let c = Point { x: row.x + 11.0, y: row.y + ROW_H / 2.0 };
+            let c = Point {
+                x: row.x + 11.0,
+                y: row.y + ROW_H / 2.0,
+            };
             if task.done {
                 ctx.fill_circle(c, 7.0, theme::ACCENT);
-                ctx.text("\u{E73E}", Rect::new(c.x - 8.0, c.y - 8.0, 16.0, 16.0), TextStyle::icon(9.0, theme::BG));
+                ctx.text(
+                    "\u{E73E}",
+                    Rect::new(c.x - 8.0, c.y - 8.0, 16.0, 16.0),
+                    TextStyle::icon(9.0, theme::BG),
+                );
             } else {
-                let color = if self.hover == Some(Hit::Check(i)) { theme::TEXT_DIM } else { theme::BORDER };
+                let color = if self.hover == Some(Hit::Check(i)) {
+                    theme::TEXT_DIM
+                } else {
+                    theme::BORDER
+                };
                 ctx.stroke_circle(c, 6.5, color, 1.5);
             }
 
             // Title (or in-place editor).
-            let title_rect = Rect::new(row.x + SIDE_W + 4.0, row.y, (row.w - SIDE_W * 2.0 - 4.0).max(0.0), ROW_H);
+            let title_rect = Rect::new(
+                row.x + SIDE_W + 4.0,
+                row.y,
+                (row.w - SIDE_W * 2.0 - 4.0).max(0.0),
+                ROW_H,
+            );
             if renaming {
-                self.field.draw(ctx, title_rect, TextStyle::new(12.0, Weight::Regular, theme::TEXT), "");
+                self.field.draw(
+                    ctx,
+                    title_rect,
+                    TextStyle::new(12.0, Weight::Regular, theme::TEXT),
+                    "",
+                );
             } else {
-                let color = if task.done { theme::TEXT_FAINT } else { theme::TEXT };
+                let color = if task.done {
+                    theme::TEXT_FAINT
+                } else {
+                    theme::TEXT
+                };
                 let style = TextStyle::new(12.0, Weight::Regular, color);
                 ctx.text(&task.title, title_rect, style);
                 if task.done {
                     let w = ctx.measure_text(&task.title, &style).min(title_rect.w);
                     let y = row.y + ROW_H / 2.0;
-                    ctx.line(Point { x: title_rect.x, y }, Point { x: title_rect.x + w, y }, theme::TEXT_FAINT, 1.0);
+                    ctx.line(
+                        Point { x: title_rect.x, y },
+                        Point {
+                            x: title_rect.x + w,
+                            y,
+                        },
+                        theme::TEXT_FAINT,
+                        1.0,
+                    );
                 }
             }
 
             // Delete button on hover.
             if hovered {
                 let del = Rect::new(row.right() - SIDE_W, row.y, SIDE_W, ROW_H);
-                let color = if self.hover == Some(Hit::Delete(i)) { theme::DANGER } else { theme::TEXT_DIM };
+                let color = if self.hover == Some(Hit::Delete(i)) {
+                    theme::DANGER
+                } else {
+                    theme::TEXT_DIM
+                };
                 ctx.text("\u{E711}", del, TextStyle::icon(9.0, color));
             }
         }
@@ -370,12 +440,21 @@ impl Page for TodoPage {
         let (header, rest) = area.split_top(18.0);
         let open_count = self.tasks.iter().filter(|t| !t.done).count();
 
-        ctx.text("\u{E73A}", Rect::new(header.x, header.y, 15.0, header.h), TextStyle::icon(12.0, theme::TEXT));
+        ctx.text(
+            "\u{E73A}",
+            Rect::new(header.x, header.y, 15.0, header.h),
+            TextStyle::icon(12.0, theme::TEXT),
+        );
         let title_x = header.x + 18.0;
         let count_w = 32.0;
         ctx.text(
             "Todo",
-            Rect::new(title_x, header.y, (header.right() - count_w - 4.0 - title_x).max(0.0), header.h),
+            Rect::new(
+                title_x,
+                header.y,
+                (header.right() - count_w - 4.0 - title_x).max(0.0),
+                header.h,
+            ),
             TextStyle::new(12.5, Weight::Bold, theme::TEXT),
         );
         ctx.text(
@@ -397,10 +476,17 @@ impl Page for TodoPage {
             for (idx, task) in self.tasks.iter().filter(|t| !t.done).take(2).enumerate() {
                 let y = rest.y + top_gap + idx as f32 * (row_h + row_gap);
                 let row = Rect::new(rest.x, y, rest.w, row_h);
-                let bullet = Point { x: row.x + 5.0, y: row.y + row.h / 2.0 };
+                let bullet = Point {
+                    x: row.x + 5.0,
+                    y: row.y + row.h / 2.0,
+                };
                 ctx.stroke_circle(bullet, 3.5, theme::TEXT_DIM, 1.4);
                 let text_rect = Rect::new(row.x + 14.0, row.y, (row.w - 14.0).max(0.0), row.h);
-                ctx.text(&task.title, text_rect, TextStyle::new(12.0, Weight::Medium, theme::TEXT));
+                ctx.text(
+                    &task.title,
+                    text_rect,
+                    TextStyle::new(12.0, Weight::Medium, theme::TEXT),
+                );
             }
         }
         ctx.pop_clip();

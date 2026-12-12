@@ -36,6 +36,7 @@ use ada_core::worker::{self, Peek, ShellCmd, Waker, WM_APP_CMD, WM_APP_WAKE};
 const WM_APP_TRAY: u32 = WM_APP + 2;
 const WM_MOUSELEAVE: u32 = 0x02A3;
 const TIMER_ANIM: usize = 1;
+const TIMER_MEDIA: usize = 6;
 const TIMER_TICK: usize = 2;
 const TIMER_COLLAPSE: usize = 3;
 const TIMER_MASCOT: usize = 4;
@@ -50,12 +51,32 @@ const MENU_BG_FIRST: usize = 40;
 const MENU_UPDATE: usize = 4_000;
 /// Expanded notch background styles: (stored value, label, panel opacity).
 /// The collapsed notch always stays solid black so it reads as a notch.
-const BACKGROUNDS: &[(&str, &str, f32)] = &[("solid", "Solid", 1.0), ("translucent", "Translucent", 0.72), ("glass", "Glass", 0.5)];
-const BG_OPTIONS: &[(&str, &str)] = &[("solid", "Solid"), ("translucent", "Translucent"), ("glass", "Glass")];
+const BACKGROUNDS: &[(&str, &str, f32)] = &[
+    ("solid", "Solid", 1.0),
+    ("translucent", "Translucent", 0.72),
+    ("glass", "Glass", 0.5),
+];
+const BG_OPTIONS: &[(&str, &str)] = &[
+    ("solid", "Solid"),
+    ("translucent", "Translucent"),
+    ("glass", "Glass"),
+];
 const BG_KEY: &str = "background";
 const BG_DEFAULT: &str = "translucent";
-const FALSELIGHT_CHOICES: &[pages::Choice] =
-    &[pages::Choice { label: "Background", key: BG_KEY, options: BG_OPTIONS, default: BG_DEFAULT }];
+const FALSELIGHT_CHOICES: &[pages::Choice] = &[
+    pages::Choice {
+        label: "Performance profile",
+        key: pages::PROFILE_KEY,
+        options: pages::PROFILE_OPTIONS,
+        default: "balanced",
+    },
+    pages::Choice {
+        label: "Background",
+        key: BG_KEY,
+        options: BG_OPTIONS,
+        default: BG_DEFAULT,
+    },
+];
 const SETTINGS_FILE: &str = "settings.txt";
 /// Ctrl+Tab / Ctrl+Shift+Tab page switching, registered only while the cursor is on the notch.
 const HOTKEY_NEXT: i32 = 1;
@@ -92,10 +113,26 @@ const CARD_PAD_X: f32 = 10.0;
 const CARD_PAD_Y: f32 = 6.0;
 /// FalseLight-specific switches listed after the features on the Settings page.
 const FALSELIGHT_FLAGS: &[pages::Flag] = &[
-    pages::Flag { label: "Mascot", key: "mascot", default_on: true },
-    pages::Flag { label: "Minimal notch", key: "minimal", default_on: false },
-    pages::Flag { label: "Desktop clock", key: "desktopclock", default_on: false },
-    pages::Flag { label: "Hide from screen sharing", key: "nocapture", default_on: true },
+    pages::Flag {
+        label: "Mascot",
+        key: "mascot",
+        default_on: true,
+    },
+    pages::Flag {
+        label: "Minimal notch",
+        key: "minimal",
+        default_on: false,
+    },
+    pages::Flag {
+        label: "Desktop clock",
+        key: "desktopclock",
+        default_on: false,
+    },
+    pages::Flag {
+        label: "Hide from screen sharing",
+        key: "nocapture",
+        default_on: true,
+    },
 ];
 const RUN_KEY: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
 const RUN_VALUE: PCWSTR = w!("FalseLight");
@@ -103,7 +140,9 @@ const RUN_VALUE: PCWSTR = w!("FalseLight");
 static TASKBAR_CREATED: AtomicU32 = AtomicU32::new(0);
 
 const DAYS: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const MONTHS: [&str; 12] = [
+    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+];
 
 struct Battery {
     percent: Option<u8>,
@@ -130,11 +169,20 @@ struct Monitor {
 }
 
 fn monitors() -> Vec<Monitor> {
-    unsafe extern "system" fn collect(handle: HMONITOR, _: HDC, _: *mut RECT, data: LPARAM) -> BOOL {
+    unsafe extern "system" fn collect(
+        handle: HMONITOR,
+        _: HDC,
+        _: *mut RECT,
+        data: LPARAM,
+    ) -> BOOL {
         let mut info = MONITORINFOEXW::default();
         info.monitorInfo.cbSize = std::mem::size_of::<MONITORINFOEXW>() as u32;
         if GetMonitorInfoW(handle, (&mut info as *mut MONITORINFOEXW).cast()).as_bool() {
-            let end = info.szDevice.iter().position(|&ch| ch == 0).unwrap_or(info.szDevice.len());
+            let end = info
+                .szDevice
+                .iter()
+                .position(|&ch| ch == 0)
+                .unwrap_or(info.szDevice.len());
             let monitors = &mut *(data.0 as *mut Vec<Monitor>);
             monitors.push(Monitor {
                 handle,
@@ -148,14 +196,24 @@ fn monitors() -> Vec<Monitor> {
 
     let mut result: Vec<Monitor> = Vec::new();
     unsafe {
-        let _ = EnumDisplayMonitors(None, None, Some(collect), LPARAM(&mut result as *mut _ as isize));
+        let _ = EnumDisplayMonitors(
+            None,
+            None,
+            Some(collect),
+            LPARAM(&mut result as *mut _ as isize),
+        );
     }
-    result.sort_by(|a, b| b.primary.cmp(&a.primary).then_with(|| a.device.cmp(&b.device)));
+    result.sort_by(|a, b| {
+        b.primary
+            .cmp(&a.primary)
+            .then_with(|| a.device.cmp(&b.device))
+    });
     result
 }
 
 fn selected_monitor<'a>(monitors: &'a [Monitor], device: Option<&str>) -> Option<&'a Monitor> {
-    monitors.iter()
+    monitors
+        .iter()
         .find(|m| Some(m.device.as_str()) == device)
         .or_else(|| monitors.iter().find(|m| m.primary))
 }
@@ -220,6 +278,8 @@ struct App {
     minute: u16,
     mascot: Mascot,
     mascot_enabled: bool,
+    media_timer: bool,
+    prefer_software: bool,
     mascot_last: Instant,
     waker: Waker,
     minimal: bool,
@@ -286,7 +346,8 @@ impl App {
 
     /// Height-based expansion (0 collapsed .. 1 expanded) used for the corner radii.
     fn height_t(&self) -> f32 {
-        ((self.height.value - theme::COLLAPSED_H) / (theme::EXPANDED_H - theme::COLLAPSED_H)).max(0.0)
+        ((self.height.value - theme::COLLAPSED_H) / (theme::EXPANDED_H - theme::COLLAPSED_H))
+            .max(0.0)
     }
 
     /// Picks the notch size for the current state and animates toward it.
@@ -301,12 +362,20 @@ impl App {
             } else {
                 (theme::COLLAPSED_W, theme::COLLAPSED_H)
             };
-            match self.activity.and_then(|i| self.pages.get(i)).and_then(|p| p.activity()) {
+            match self
+                .activity
+                .and_then(|i| self.pages.get(i))
+                .and_then(|p| p.activity())
+            {
                 Some(a) => (a.width.max(bw), theme::COLLAPSED_H),
                 None => (bw, bh),
             }
         };
-        let peek = if self.peek.is_some() && self.expand.target < 0.5 { 1.0 } else { 0.0 };
+        let peek = if self.peek.is_some() && self.expand.target < 0.5 {
+            1.0
+        } else {
+            0.0
+        };
         if self.width.target != w || self.height.target != h || self.peek_t.target != peek {
             self.width.target = w;
             self.height.target = h;
@@ -360,7 +429,11 @@ impl App {
     }
 
     fn activity_animating(&self) -> bool {
-        self.expand.target < 0.5 && self.activity.is_some_and(|i| self.pages[i].activity_animating())
+        pages::Profile::active() != pages::Profile::Eco
+            && self.expand.target < 0.5
+            && self
+                .activity
+                .is_some_and(|i| self.pages[i].activity_animating())
     }
 
     fn show_next_peek(&mut self) {
@@ -401,9 +474,28 @@ impl App {
     fn reload_settings(&mut self) {
         let settings = store::read_kv(SETTINGS_FILE);
         let first_load = self.pages.is_empty();
-        self.mascot_enabled = settings.get("mascot").map_or(true, |v| v != "0");
+        let profile = pages::Profile::from_settings(&settings);
+        profile.apply();
+        let software = profile == pages::Profile::Eco;
+        let renderer_changed = self.prefer_software != software;
+        self.prefer_software = software;
+        ada_core::gfx::prefer_software(software);
+        let mascot_enabled = pages::flag_enabled(&settings, "mascot", true);
+        if first_load || self.mascot_enabled != mascot_enabled {
+            self.mascot_enabled = mascot_enabled;
+            self.mascot = Mascot::new();
+            self.mascot_last = Instant::now();
+            unsafe {
+                if mascot_enabled {
+                    SetTimer(self.hwnd, TIMER_MASCOT, 500, None);
+                } else {
+                    let _ = KillTimer(self.hwnd, TIMER_MASCOT);
+                }
+            }
+        }
         self.minimal = settings.get("minimal").is_some_and(|v| v == "1");
-        self.updates_enabled = crate::update::CHECKS_ENABLED && settings.get("updates").map_or(true, |v| v != "0");
+        self.updates_enabled =
+            crate::update::CHECKS_ENABLED && settings.get("updates").is_none_or(|v| v != "0");
         let bg = settings.get(BG_KEY).map(String::as_str);
         self.background_chosen = bg.is_some();
         self.background = BACKGROUNDS
@@ -413,9 +505,12 @@ impl App {
             .unwrap_or(0);
         self.background_preview = None;
         self.picker_open = false;
-        self.overview_cards = settings
-            .get(CARDS_KEY)
-            .map(|v| v.split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect());
+        self.overview_cards = settings.get(CARDS_KEY).map(|v| {
+            v.split(',')
+                .map(|x| x.trim().to_string())
+                .filter(|x| !x.is_empty())
+                .collect()
+        });
         let want_clock = settings.get("desktopclock").is_some_and(|v| v == "1");
         if want_clock && self.desktop_clock.is_none() {
             self.desktop_clock = DesktopClock::new().ok();
@@ -423,7 +518,7 @@ impl App {
             self.desktop_clock = None;
         }
         unsafe {
-            if settings.get("nocapture").map_or(true, |v| v != "0") {
+            if settings.get("nocapture").is_none_or(|v| v != "0") {
                 if SetWindowDisplayAffinity(self.hwnd, WDA_EXCLUDEFROMCAPTURE).is_err() {
                     let _ = SetWindowDisplayAffinity(self.hwnd, WDA_MONITOR);
                 }
@@ -431,16 +526,27 @@ impl App {
                 let _ = SetWindowDisplayAffinity(self.hwnd, WDA_NONE);
             }
         }
-        let disabled = pages::disabled_ids(settings.get(pages::DISABLED_KEY));
+        let disabled: Vec<_> = pages::ALL_FEATURES
+            .iter()
+            .filter(|feature| !pages::feature_enabled(&settings, feature.id))
+            .map(|feature| feature.id.to_string())
+            .collect();
         if disabled != self.disabled || first_load {
             let current_id = self.page_ids.get(self.current).copied();
             self.disabled = disabled;
             let off = self.disabled.clone();
-            let old: Vec<(&'static str, Box<dyn Page>)> = self.page_ids.drain(..).zip(self.pages.drain(..)).collect();
-            let (mut ids, mut built): (Vec<_>, Vec<_>) =
-                pages::build(self.waker, pages::ALL_FEATURES, FALSELIGHT_FLAGS, FALSELIGHT_CHOICES, |id| !off.iter().any(|x| x == id), old)
-                    .into_iter()
-                    .unzip();
+            let old: Vec<(&'static str, Box<dyn Page>)> =
+                self.page_ids.drain(..).zip(self.pages.drain(..)).collect();
+            let (mut ids, mut built): (Vec<_>, Vec<_>) = pages::build(
+                self.waker,
+                pages::ALL_FEATURES,
+                FALSELIGHT_FLAGS,
+                FALSELIGHT_CHOICES,
+                |id| !off.iter().any(|x| x == id),
+                old,
+            )
+            .into_iter()
+            .unzip();
             if built.iter().any(|p| p.card_accent().is_some()) {
                 ids.insert(0, OVERVIEW_ID);
                 built.insert(0, Box::new(OverviewPage) as Box<dyn Page>);
@@ -465,8 +571,8 @@ impl App {
         if first_load {
             return;
         }
-        if monitor_changed {
-            self.place_window();
+        if monitor_changed || renderer_changed {
+            self.place_window_with_renderer(renderer_changed);
         } else if !self.animating {
             self.redraw();
         }
@@ -475,7 +581,9 @@ impl App {
     fn set_setting(&mut self, key: &str, value: &str) {
         if store::update_kv(SETTINGS_FILE, |settings| {
             settings.insert(key.to_string(), value.to_string());
-        }).is_ok() {
+        })
+        .is_ok()
+        {
             self.reload_settings();
         }
     }
@@ -494,23 +602,44 @@ impl App {
     }
 
     fn place_window(&mut self) {
+        self.place_window_with_renderer(false);
+    }
+
+    fn place_window_with_renderer(&mut self, replace_renderer: bool) {
         let monitors = monitors();
         if let Some(monitor) = selected_monitor(&monitors, self.monitor.as_deref()) {
             let mut dpi_x = 0;
             let mut dpi_y = 0;
             unsafe {
-                let dpi = GetDpiForMonitor(monitor.handle, MDT_EFFECTIVE_DPI, &mut dpi_x, &mut dpi_y);
-                let scale = if dpi.is_ok() && dpi_x != 0 { dpi_x as f32 / 96.0 } else { self.scale };
-                let replacement = if scale != self.scale {
+                let dpi =
+                    GetDpiForMonitor(monitor.handle, MDT_EFFECTIVE_DPI, &mut dpi_x, &mut dpi_y);
+                let scale = if dpi.is_ok() && dpi_x != 0 {
+                    dpi_x as f32 / 96.0
+                } else {
+                    self.scale
+                };
+                let replacement = if scale != self.scale || replace_renderer {
                     let (px_w, px_h) = window_size(scale);
                     create_gfx(self.hwnd, px_w, px_h, scale).ok()
                 } else {
                     None
                 };
-                let (px_w, px_h) = window_size(if replacement.is_some() { scale } else { self.scale });
+                let (px_w, px_h) = window_size(if replacement.is_some() {
+                    scale
+                } else {
+                    self.scale
+                });
                 let rect = monitor.rect;
                 let x = rect.left + (rect.right - rect.left - px_w) / 2 + dev_offset_x();
-                let moved = SetWindowPos(self.hwnd, None, x, rect.top, px_w, px_h, SWP_NOACTIVATE | SWP_NOZORDER);
+                let moved = SetWindowPos(
+                    self.hwnd,
+                    None,
+                    x,
+                    rect.top,
+                    px_w,
+                    px_h,
+                    SWP_NOACTIVATE | SWP_NOZORDER,
+                );
                 if let Some((hwnd, gfx)) = replacement {
                     if moved.is_ok() {
                         let old_hwnd = std::mem::replace(&mut self.gfx_hwnd, hwnd);
@@ -539,7 +668,12 @@ impl App {
         let p = self.expanded_panel();
         if self.on_overview() {
             // No arrows on the Overview: the card row uses the full width.
-            Rect::new(p.x + theme::CARD_INSET, p.y + theme::BODY.y, p.w - 2.0 * theme::CARD_INSET, theme::BODY.h)
+            Rect::new(
+                p.x + theme::CARD_INSET,
+                p.y + theme::BODY.y,
+                p.w - 2.0 * theme::CARD_INSET,
+                theme::BODY.h,
+            )
         } else {
             theme::BODY.offset(p.x, p.y)
         }
@@ -566,7 +700,11 @@ impl App {
 
     /// Saves a new card list (page indices in order).
     fn save_cards(&mut self, cards: &[usize]) {
-        let value = cards.iter().map(|&i| self.page_ids[i]).collect::<Vec<_>>().join(",");
+        let value = cards
+            .iter()
+            .map(|&i| self.page_ids[i])
+            .collect::<Vec<_>>()
+            .join(",");
         // An empty value still counts as "chosen" (no cards), unlike a missing key.
         self.set_setting(CARDS_KEY, if value.is_empty() { "-" } else { &value });
     }
@@ -577,7 +715,10 @@ impl App {
             .selected_cards()
             .into_iter()
             .map(|i| {
-                let w = CARD_WIDTHS.iter().find(|(id, _)| *id == self.page_ids[i]).map_or(OTHER_CARD_W, |(_, w)| *w);
+                let w = CARD_WIDTHS
+                    .iter()
+                    .find(|(id, _)| *id == self.page_ids[i])
+                    .map_or(OTHER_CARD_W, |(_, w)| *w);
                 (i, w)
             })
             .collect();
@@ -611,7 +752,12 @@ impl App {
     /// Round "style" button at the Overview header's right end.
     fn style_button(&self) -> Rect {
         let p = self.expanded_panel();
-        Rect::new(p.right() - 14.0 - 24.0, (theme::HEADER_H - 22.0) / 2.0 + 1.0, 24.0, 22.0)
+        Rect::new(
+            p.right() - 14.0 - 24.0,
+            (theme::HEADER_H - 22.0) / 2.0 + 1.0,
+            24.0,
+            22.0,
+        )
     }
 
     /// "Edit cards" button, left of the style button.
@@ -628,7 +774,9 @@ impl App {
         let body = self.body();
         let selected = self.selected_cards();
         let per_row = (((body.w + CHIP_GAP) / (CHIP_W + CHIP_GAP)).floor() as usize).max(1);
-        let candidates: Vec<usize> = (0..self.pages.len()).filter(|&i| self.pages[i].card_accent().is_some()).collect();
+        let candidates: Vec<usize> = (0..self.pages.len())
+            .filter(|&i| self.pages[i].card_accent().is_some())
+            .collect();
         let rows = candidates.len().div_ceil(per_row).max(1);
         let top = body.y + 18.0;
         candidates
@@ -636,7 +784,11 @@ impl App {
             .enumerate()
             .map(|(n, &i)| {
                 let (row, col) = (n / per_row, n % per_row);
-                let in_row = if row + 1 == rows { candidates.len() - row * per_row } else { per_row };
+                let in_row = if row + 1 == rows {
+                    candidates.len() - row * per_row
+                } else {
+                    per_row
+                };
                 let row_w = in_row as f32 * CHIP_W + (in_row as f32 - 1.0) * CHIP_GAP;
                 let x = body.center().x - row_w / 2.0 + col as f32 * (CHIP_W + CHIP_GAP);
                 Chip {
@@ -661,7 +813,8 @@ impl App {
         let chips = self.editor_chips();
         let hit = pt.and_then(|p| {
             chips.iter().find(|c| c.rect.contains(p)).map(|c| {
-                let on_move = c.position.is_some_and(|pos| pos > 0) && p.x >= c.rect.right() - CHIP_MOVE_W;
+                let on_move =
+                    c.position.is_some_and(|pos| pos > 0) && p.x >= c.rect.right() - CHIP_MOVE_W;
                 (c.page, on_move)
             })
         });
@@ -690,7 +843,9 @@ impl App {
         let total = w * BACKGROUNDS.len() as f32 + gap * (BACKGROUNDS.len() as f32 - 1.0);
         let x0 = body.center().x - total / 2.0;
         let y = body.bottom() - h - 2.0;
-        (0..BACKGROUNDS.len()).map(|i| (i, Rect::new(x0 + i as f32 * (w + gap), y, w, h))).collect()
+        (0..BACKGROUNDS.len())
+            .map(|i| (i, Rect::new(x0 + i as f32 * (w + gap), y, w, h)))
+            .collect()
     }
 
     /// Picker input: hovering a tile previews it on the real panel, a click saves it.
@@ -700,7 +855,12 @@ impl App {
             Mouse::Leave => None,
             _ => return false,
         };
-        let hit = pt.and_then(|p| self.picker_tiles().into_iter().find(|(_, r)| r.contains(p)).map(|(i, _)| i));
+        let hit = pt.and_then(|p| {
+            self.picker_tiles()
+                .into_iter()
+                .find(|(_, r)| r.contains(p))
+                .map(|(i, _)| i)
+        });
         if let (Mouse::Down(_), Some(i)) = (ev, hit) {
             // Also closes a reopened picker (reload_settings clears picker_open).
             self.set_setting(BG_KEY, BACKGROUNDS[i].0);
@@ -720,14 +880,21 @@ impl App {
         }
         let cards = self.card_layout();
         let pt = match ev {
-            Mouse::Move(p) | Mouse::Down(p) | Mouse::Up(p) | Mouse::DoubleClick(p) | Mouse::Wheel(p, _) => Some(p),
+            Mouse::Move(p)
+            | Mouse::Down(p)
+            | Mouse::Up(p)
+            | Mouse::DoubleClick(p)
+            | Mouse::Wheel(p, _) => Some(p),
             Mouse::Leave => None,
         };
         let hit = pt.and_then(|p| cards.iter().find(|(_, r)| r.contains(p)).copied());
         let mut redraw = false;
         let hover = hit.map(|(i, _)| i);
         if hover != self.card_hover {
-            if let Some((old, r)) = self.card_hover.and_then(|o| cards.iter().find(|(i, _)| *i == o).copied()) {
+            if let Some((old, r)) = self
+                .card_hover
+                .and_then(|o| cards.iter().find(|(i, _)| *i == o).copied())
+            {
                 let _ = self.pages[old].on_card_mouse(Mouse::Leave, card_content(r));
             }
             self.card_hover = hover;
@@ -773,7 +940,12 @@ impl App {
             if on {
                 let tab = VK_TAB.0 as u32;
                 let _ = RegisterHotKey(self.hwnd, HOTKEY_NEXT, MOD_CONTROL | MOD_NOREPEAT, tab);
-                let _ = RegisterHotKey(self.hwnd, HOTKEY_PREV, MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT, tab);
+                let _ = RegisterHotKey(
+                    self.hwnd,
+                    HOTKEY_PREV,
+                    MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT,
+                    tab,
+                );
             } else {
                 let _ = UnregisterHotKey(self.hwnd, HOTKEY_NEXT);
                 let _ = UnregisterHotKey(self.hwnd, HOTKEY_PREV);
@@ -842,10 +1014,19 @@ impl App {
         if fullscreen != self.hidden_for_fullscreen {
             self.hidden_for_fullscreen = fullscreen;
             unsafe {
-                let _ = ShowWindow(self.hwnd, if fullscreen { SW_HIDE } else { SW_SHOWNOACTIVATE });
+                let _ = ShowWindow(
+                    self.hwnd,
+                    if fullscreen {
+                        SW_HIDE
+                    } else {
+                        SW_SHOWNOACTIVATE
+                    },
+                );
             }
         }
-        if !fullscreen {
+        if !fullscreen
+            && unsafe { GetWindowLongPtrW(self.hwnd, GWL_EXSTYLE) } as u32 & WS_EX_TOPMOST.0 == 0
+        {
             unsafe {
                 let _ = SetWindowPos(
                     self.hwnd,
@@ -865,7 +1046,11 @@ impl App {
             self.animating = true;
             self.last_frame = Instant::now();
         }
-        self.set_anim_interval(1);
+        self.set_anim_interval(if pages::Profile::active() == pages::Profile::Eco {
+            16
+        } else {
+            1
+        });
     }
 
     fn set_expanded(&mut self, expanded: bool) {
@@ -905,7 +1090,10 @@ impl App {
         let now = Instant::now();
         let dt = (now - self.last_frame).as_secs_f32().min(1.0 / 30.0);
         self.last_frame = now;
-        let a = self.expand.step(dt) | self.width.step(dt) | self.height.step(dt) | self.peek_t.step(dt);
+        let a = self.expand.step(dt)
+            | self.width.step(dt)
+            | self.height.step(dt)
+            | self.peek_t.step(dt);
         let b = self.page_shift.step(dt);
         let c = self.step_mascot();
         let d = self.activity_animating();
@@ -924,6 +1112,7 @@ impl App {
     }
 
     fn redraw(&mut self) {
+        self.sync_media_timer();
         let panel = self.panel();
         let t = self.expand.value;
         let ht = self.height_t();
@@ -937,9 +1126,17 @@ impl App {
         let battery = &self.battery;
         let current = self.current;
         let page_count = self.pages.len();
-        let title = self.pages[current].title();
+        let title = if t > 0.55 {
+            self.pages[current].title()
+        } else {
+            Default::default()
+        };
         let overview = self.on_overview();
-        let cards = if overview { self.card_layout() } else { Vec::new() };
+        let cards = if overview && t > 0.55 {
+            self.card_layout()
+        } else {
+            Vec::new()
+        };
         let card_hover = self.card_hover;
         let calendar = self.page_ids.iter().position(|x| *x == "calendar");
         let weather = self.page_ids.iter().position(|x| *x == "weather");
@@ -947,11 +1144,19 @@ impl App {
         let style_button = overview.then(|| self.style_button());
         let edit_button = overview.then(|| self.edit_button());
         let editing = self.editor_visible();
-        let chips = if editing { self.editor_chips() } else { Vec::new() };
+        let chips = if editing {
+            self.editor_chips()
+        } else {
+            Vec::new()
+        };
         let chip_hover = self.chip_hover;
         // The calendar card shows the weather in its corner unless weather has its own card.
         let weather_has_card = weather.is_some_and(|w| cards.iter().any(|(i, _)| *i == w));
-        let picker_tiles = if picker { self.picker_tiles() } else { Vec::new() };
+        let picker_tiles = if picker {
+            self.picker_tiles()
+        } else {
+            Vec::new()
+        };
         let shown_bg = self.background_preview.unwrap_or(self.background);
         // Solid while collapsed, fading to the chosen opacity as the panel opens.
         let bg_alpha = 1.0 + (BACKGROUNDS[shown_bg].2 - 1.0) * t.clamp(0.0, 1.0);
@@ -965,7 +1170,8 @@ impl App {
             let st = unsafe { GetLocalTime() };
             let clock = format!("{:02}:{:02}", st.wHour, st.wMinute);
 
-            let collapsed_alpha = (1.0 - t / 0.45).clamp(0.0, 1.0) * (1.0 - peek_t / 0.45).clamp(0.0, 1.0);
+            let collapsed_alpha =
+                (1.0 - t / 0.45).clamp(0.0, 1.0) * (1.0 - peek_t / 0.45).clamp(0.0, 1.0);
             if collapsed_alpha > 0.01 {
                 ctx.push_clip(panel);
                 ctx.opacity = collapsed_alpha;
@@ -975,8 +1181,19 @@ impl App {
                     mascot.draw(ctx, panel);
                     if !minimal {
                         ctx.opacity = collapsed_alpha * (1.0 - mascot.visibility());
-                        draw_battery(ctx, Point { x: panel.x + 18.0, y: panel.h / 2.0 }, battery);
-                        ctx.text(&clock, panel, TextStyle::new(13.5, Weight::Bold, theme::TEXT).align(Align::Center));
+                        draw_battery(
+                            ctx,
+                            Point {
+                                x: panel.x + 18.0,
+                                y: panel.h / 2.0,
+                            },
+                            battery,
+                        );
+                        ctx.text(
+                            &clock,
+                            panel,
+                            TextStyle::new(13.5, Weight::Bold, theme::TEXT).align(Align::Center),
+                        );
                     }
                 }
                 ctx.pop_clip();
@@ -984,7 +1201,8 @@ impl App {
 
             if let (Some(p), true) = (peek, peek_t > 0.4 && t < 0.5) {
                 ctx.push_clip(panel);
-                ctx.opacity = ((peek_t - 0.4) / 0.6).clamp(0.0, 1.0) * (1.0 - t * 2.0).clamp(0.0, 1.0);
+                ctx.opacity =
+                    ((peek_t - 0.4) / 0.6).clamp(0.0, 1.0) * (1.0 - t * 2.0).clamp(0.0, 1.0);
                 draw_peek(ctx, panel, p);
                 ctx.pop_clip();
             }
@@ -996,7 +1214,11 @@ impl App {
                 let p = expanded_panel;
                 let header = Rect::new(p.x, 0.0, p.w, theme::HEADER_H);
 
-                ctx.text(&title, Rect::new(p.x + 14.0, 0.0, 110.0, theme::HEADER_H), TextStyle::new(14.5, Weight::Bold, theme::TEXT));
+                ctx.text(
+                    &title,
+                    Rect::new(p.x + 14.0, 0.0, 110.0, theme::HEADER_H),
+                    TextStyle::new(14.5, Weight::Bold, theme::TEXT),
+                );
 
                 let date = format!(
                     "{} {} {} {}",
@@ -1011,27 +1233,49 @@ impl App {
                 let clock_w = ctx.measure_text(&clock, &clock_style);
                 let group_w = 16.0 + 8.0 + date_w + 10.0 + clock_w;
                 let mut x = header.center().x - group_w / 2.0;
-                draw_battery(ctx, Point { x: x + 8.0, y: header.h / 2.0 }, battery);
+                draw_battery(
+                    ctx,
+                    Point {
+                        x: x + 8.0,
+                        y: header.h / 2.0,
+                    },
+                    battery,
+                );
                 x += 24.0;
                 ctx.text(&date, Rect::new(x, 0.0, date_w + 2.0, header.h), date_style);
                 x += date_w + 10.0;
-                ctx.text(&clock, Rect::new(x, 0.0, clock_w + 2.0, header.h), clock_style);
+                ctx.text(
+                    &clock,
+                    Rect::new(x, 0.0, clock_w + 2.0, header.h),
+                    clock_style,
+                );
 
                 // Overview: style (background) button at the top-right.
                 if let Some(b) = style_button {
-                    let fill = if picker { theme::CARD_HOVER } else { theme::CARD };
+                    let fill = if picker {
+                        theme::CARD_HOVER
+                    } else {
+                        theme::CARD
+                    };
                     ctx.fill_rect(b, b.h / 2.0, fill);
                     ctx.text("\u{E790}", b, TextStyle::icon(11.0, theme::TEXT));
                 }
                 if let Some(b) = edit_button {
-                    let fill = if editing { theme::CARD_HOVER } else { theme::CARD };
+                    let fill = if editing {
+                        theme::CARD_HOVER
+                    } else {
+                        theme::CARD
+                    };
                     ctx.fill_rect(b, b.h / 2.0, fill);
                     ctx.text("\u{E70F}", b, TextStyle::icon(11.0, theme::TEXT));
                 }
 
                 // Arrows (the Overview uses the wheel, dots and card clicks instead).
                 let cy = body.center().y;
-                let arrows = [(p.x + theme::ARROW_INSET, "\u{E76B}"), (p.right() - theme::ARROW_INSET, "\u{E76C}")];
+                let arrows = [
+                    (p.x + theme::ARROW_INSET, "\u{E76B}"),
+                    (p.right() - theme::ARROW_INSET, "\u{E76C}"),
+                ];
                 for (cx, glyph) in arrows.into_iter().filter(|_| !overview) {
                     let c = Point { x: cx, y: cy };
                     ctx.fill_circle(c, theme::ARROW_RADIUS, theme::CARD_HOVER);
@@ -1040,7 +1284,8 @@ impl App {
                 }
 
                 // Page dots.
-                let total_w = (page_count as f32 - 1.0) * (theme::DOT_SIZE + theme::DOT_GAP) + theme::DOT_ACTIVE_W;
+                let total_w = (page_count as f32 - 1.0) * (theme::DOT_SIZE + theme::DOT_GAP)
+                    + theme::DOT_ACTIVE_W;
                 let mut dx = p.center().x - total_w / 2.0;
                 for i in 0..page_count {
                     let (w, color) = if i == current {
@@ -1048,7 +1293,12 @@ impl App {
                     } else {
                         (theme::DOT_SIZE, theme::TEXT_FAINT)
                     };
-                    let r = Rect::new(dx, theme::DOTS_Y - theme::DOT_SIZE / 2.0, w, theme::DOT_SIZE);
+                    let r = Rect::new(
+                        dx,
+                        theme::DOTS_Y - theme::DOT_SIZE / 2.0,
+                        w,
+                        theme::DOT_SIZE,
+                    );
                     ctx.fill_rect(r, theme::DOT_SIZE / 2.0, color);
                     dx += w + theme::DOT_GAP;
                 }
@@ -1062,7 +1312,11 @@ impl App {
                     draw_editor(ctx, body.offset(dx, 0.0), &chips, chip_hover, dx);
                 } else if overview && cards.is_empty() {
                     let hint = "No cards yet. Click \u{270E} at the top right to add some.";
-                    ctx.text(hint, body, TextStyle::new(12.0, Weight::Regular, theme::TEXT_DIM).align(Align::Center));
+                    ctx.text(
+                        hint,
+                        body,
+                        TextStyle::new(12.0, Weight::Regular, theme::TEXT_DIM).align(Align::Center),
+                    );
                 } else if overview {
                     for &(i, r) in &cards {
                         let r = r.offset(dx, 0.0);
@@ -1114,7 +1368,11 @@ impl App {
         let total_w = (n as f32 - 1.0) * (theme::DOT_SIZE + theme::DOT_GAP) + theme::DOT_ACTIVE_W;
         let mut x = self.expanded_panel().center().x - total_w / 2.0;
         for i in 0..n {
-            let w = if i == self.current { theme::DOT_ACTIVE_W } else { theme::DOT_SIZE };
+            let w = if i == self.current {
+                theme::DOT_ACTIVE_W
+            } else {
+                theme::DOT_SIZE
+            };
             if pt.x >= x - theme::DOT_GAP / 2.0 && pt.x < x + w + theme::DOT_GAP / 2.0 {
                 return Some(i);
             }
@@ -1128,7 +1386,10 @@ impl App {
             return self.overview_mouse(ev);
         }
         let area = self.body();
-        let mut host = Host { hwnd: self.hwnd, want_keyboard: false };
+        let mut host = Host {
+            hwnd: self.hwnd,
+            want_keyboard: false,
+        };
         let redraw = self.pages[self.current].on_mouse(ev, area, &mut host);
         if host.want_keyboard && !self.keyboard {
             self.keyboard = true;
@@ -1162,7 +1423,10 @@ impl App {
                 return false;
             }
         }
-        self.panel().contains(Point { x: pt.x as f32 / self.scale, y: pt.y as f32 / self.scale })
+        self.panel().contains(Point {
+            x: pt.x as f32 / self.scale,
+            y: pt.y as f32 / self.scale,
+        })
     }
 
     fn on_mouse_move(&mut self, pt: Point) {
@@ -1292,6 +1556,51 @@ impl App {
         }
     }
 
+    /// Which pages can affect the current frame, including Overview cards.
+    fn visible_pages(&self) -> Vec<usize> {
+        if self.hidden_for_fullscreen {
+            return Vec::new();
+        }
+        if self.expand.target < 0.5 {
+            return self.activity.into_iter().collect();
+        }
+        if !self.on_overview() {
+            return vec![self.current];
+        }
+        if self.editor_visible() || self.picker_visible() {
+            return Vec::new();
+        }
+        let mut indices = self.selected_cards();
+        if indices.iter().any(|&i| self.page_ids[i] == "calendar") {
+            if let Some(i) = self.page_ids.iter().position(|id| *id == "weather") {
+                if !indices.contains(&i) {
+                    indices.push(i);
+                }
+            }
+        }
+        indices
+    }
+
+    fn sync_media_timer(&mut self) {
+        let wanted = pages::Profile::active() != pages::Profile::Eco
+            && self.expand.target > 0.5
+            && self
+                .visible_pages()
+                .into_iter()
+                .any(|i| self.pages[i].wants_fast_redraw());
+        if wanted == self.media_timer {
+            return;
+        }
+        self.media_timer = wanted;
+        unsafe {
+            if wanted {
+                SetTimer(self.hwnd, TIMER_MEDIA, 200, None);
+            } else {
+                let _ = KillTimer(self.hwnd, TIMER_MEDIA);
+            }
+        }
+    }
+
     fn on_tick(&mut self) {
         self.guard_z_order();
         if self.updates_enabled {
@@ -1311,8 +1620,13 @@ impl App {
             || battery.plugged != self.battery.plugged;
         self.minute = st.wMinute;
         self.battery = battery;
-        for page in &mut self.pages {
-            redraw |= page.tick();
+        let visible = self.visible_pages();
+        for (i, page) in self.pages.iter_mut().enumerate() {
+            let shows = visible.contains(&i);
+            if shows || page.tick_when_hidden() {
+                let changed = page.tick();
+                redraw |= changed && shows;
+            }
         }
         self.refresh_activity();
         if redraw && !self.animating {
@@ -1322,10 +1636,14 @@ impl App {
 
     fn on_wake(&mut self) {
         let mut redraw = false;
-        for page in &mut self.pages {
-            redraw |= page.poll();
+        let before = self.activity;
+        let visible = self.visible_pages();
+        for (i, page) in self.pages.iter_mut().enumerate() {
+            let changed = page.poll();
+            redraw |= changed && visible.contains(&i);
         }
         self.refresh_activity();
+        redraw |= before != self.activity;
         if redraw && !self.animating {
             self.redraw();
         }
@@ -1365,7 +1683,7 @@ impl App {
 
     /// Collapsed, nothing else on screen, mascot enabled and battery not low.
     fn mascot_eligible(&self) -> bool {
-        let battery_ok = self.battery.plugged || self.battery.percent.map_or(true, |p| p > 20);
+        let battery_ok = self.battery.plugged || self.battery.percent.is_none_or(|p| p > 20);
         self.mascot_enabled
             && self.expand.target < 0.5
             && self.expand.value < 0.05
@@ -1377,10 +1695,16 @@ impl App {
 
     /// Advances the mascot to now; returns true while it needs animation frames.
     fn step_mascot(&mut self) -> bool {
+        if !self.mascot_enabled {
+            return false;
+        }
         let now = Instant::now();
         let dt = (now - self.mascot_last).as_secs_f32();
         self.mascot_last = now;
-        let mut info = LASTINPUTINFO { cbSize: std::mem::size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
+        let mut info = LASTINPUTINFO {
+            cbSize: std::mem::size_of::<LASTINPUTINFO>() as u32,
+            dwTime: 0,
+        };
         let idle_ms = unsafe {
             if GetLastInputInfo(&mut info).as_bool() {
                 GetTickCount().wrapping_sub(info.dwTime)
@@ -1393,10 +1717,15 @@ impl App {
         unsafe {
             if GetCursorPos(&mut pt).is_ok() && ScreenToClient(self.hwnd, &mut pt).as_bool() {
                 let c = self.panel().center();
-                cursor = Point { x: pt.x as f32 / self.scale - c.x, y: pt.y as f32 / self.scale - c.y };
+                cursor = Point {
+                    x: pt.x as f32 / self.scale - c.x,
+                    y: pt.y as f32 / self.scale - c.y,
+                };
             }
         }
-        let eligible = self.mascot_eligible();
+        // Balanced gives the mascot a short idle appearance, then returns to a static notch.
+        let eligible = self.mascot_eligible()
+            && (pages::Profile::active() == pages::Profile::Full || idle_ms < 27_000);
         self.mascot.update(dt, idle_ms, eligible, cursor)
     }
 
@@ -1411,18 +1740,34 @@ impl App {
     fn show_tray_menu(&mut self) {
         unsafe {
             let Ok(menu) = CreatePopupMenu() else { return };
-            let available = if self.updates_enabled { update::available() } else { None };
+            let available = if self.updates_enabled {
+                update::available()
+            } else {
+                None
+            };
             if let Some(update) = &available {
                 let label = HSTRING::from(format!("Download FalseLight {}", update.version));
                 let _ = AppendMenuW(menu, MF_STRING, MENU_UPDATE, &label);
                 let _ = SetMenuDefaultItem(menu, MENU_UPDATE as u32, 0);
                 let _ = AppendMenuW(menu, MF_SEPARATOR, 0, None);
             }
-            let startup_flags = if startup_enabled() { MF_STRING | MF_CHECKED } else { MF_STRING };
+            let startup_flags = if startup_enabled() {
+                MF_STRING | MF_CHECKED
+            } else {
+                MF_STRING
+            };
             let _ = AppendMenuW(menu, startup_flags, MENU_STARTUP, w!("Start with Windows"));
-            let mascot_flags = if self.mascot_enabled { MF_STRING | MF_CHECKED } else { MF_STRING };
+            let mascot_flags = if self.mascot_enabled {
+                MF_STRING | MF_CHECKED
+            } else {
+                MF_STRING
+            };
             let _ = AppendMenuW(menu, mascot_flags, MENU_MASCOT, w!("FalseLight Mascot"));
-            let minimal_flags = if self.minimal { MF_STRING | MF_CHECKED } else { MF_STRING };
+            let minimal_flags = if self.minimal {
+                MF_STRING | MF_CHECKED
+            } else {
+                MF_STRING
+            };
             let _ = AppendMenuW(menu, minimal_flags, MENU_MINIMAL, w!("Minimal notch"));
             let monitors = monitors();
             if !monitors.is_empty() {
@@ -1444,14 +1789,19 @@ impl App {
                         };
                         let _ = AppendMenuW(submenu, flags, MENU_MONITOR_FIRST + i, &label);
                     }
-                    if AppendMenuW(menu, MF_POPUP, submenu.0 as usize, w!("Notch monitor")).is_err() {
+                    if AppendMenuW(menu, MF_POPUP, submenu.0 as usize, w!("Notch monitor")).is_err()
+                    {
                         let _ = DestroyMenu(submenu);
                     }
                 }
             }
             if let Ok(submenu) = CreatePopupMenu() {
                 for (i, (_, label, _)) in BACKGROUNDS.iter().enumerate() {
-                    let flags = if i == self.background && self.background_chosen { MF_STRING | MF_CHECKED } else { MF_STRING };
+                    let flags = if i == self.background && self.background_chosen {
+                        MF_STRING | MF_CHECKED
+                    } else {
+                        MF_STRING
+                    };
                     let _ = AppendMenuW(submenu, flags, MENU_BG_FIRST + i, &HSTRING::from(*label));
                 }
                 if AppendMenuW(menu, MF_POPUP, submenu.0 as usize, w!("Background")).is_err() {
@@ -1463,12 +1813,27 @@ impl App {
             let mut pt = POINT::default();
             let _ = GetCursorPos(&mut pt);
             let _ = SetForegroundWindow(self.hwnd);
-            let cmd = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON, pt.x, pt.y, 0, self.hwnd, None);
+            let cmd = TrackPopupMenu(
+                menu,
+                TPM_RETURNCMD | TPM_RIGHTBUTTON,
+                pt.x,
+                pt.y,
+                0,
+                self.hwnd,
+                None,
+            );
             let _ = DestroyMenu(menu);
             match cmd.0 as usize {
                 MENU_UPDATE => {
                     if let Some(update) = available {
-                        let _ = ShellExecuteW(None, w!("open"), &HSTRING::from(update.url), None, None, SW_SHOWNORMAL);
+                        let _ = ShellExecuteW(
+                            None,
+                            w!("open"),
+                            &HSTRING::from(update.url),
+                            None,
+                            None,
+                            SW_SHOWNORMAL,
+                        );
                     }
                 }
                 MENU_STARTUP => set_startup(!startup_enabled()),
@@ -1538,7 +1903,10 @@ impl DropHandler for ShellDrop {
 
 /// Peek layout: accent icon bubble on the left, title and body on the right.
 fn draw_peek(ctx: &mut DrawCtx, panel: Rect, p: &Peek) {
-    let c = Point { x: panel.x + 34.0, y: panel.h / 2.0 + 2.0 };
+    let c = Point {
+        x: panel.x + 34.0,
+        y: panel.h / 2.0 + 2.0,
+    };
     ctx.fill_circle(c, 17.0, p.accent.with_alpha(0.22));
     let icon = Rect::new(c.x - 14.0, c.y - 14.0, 28.0, 28.0);
     if p.emoji {
@@ -1549,8 +1917,16 @@ fn draw_peek(ctx: &mut DrawCtx, panel: Rect, p: &Peek) {
     let x = panel.x + 62.0;
     let w = (panel.right() - 18.0 - x).max(0.0);
     let mid = panel.h / 2.0 + 2.0;
-    ctx.text(&p.title, Rect::new(x, mid - 18.0, w, 18.0), TextStyle::new(13.5, Weight::Bold, theme::TEXT));
-    ctx.text(&p.body, Rect::new(x, mid, w, 18.0), TextStyle::new(12.0, Weight::Regular, theme::TEXT_DIM));
+    ctx.text(
+        &p.title,
+        Rect::new(x, mid - 18.0, w, 18.0),
+        TextStyle::new(13.5, Weight::Bold, theme::TEXT),
+    );
+    ctx.text(
+        &p.body,
+        Rect::new(x, mid, w, 18.0),
+        TextStyle::new(12.0, Weight::Regular, theme::TEXT_DIM),
+    );
 }
 
 /// One-time background picker shown on the Overview until a style is chosen:
@@ -1558,10 +1934,18 @@ fn draw_peek(ctx: &mut DrawCtx, panel: Rect, p: &Peek) {
 /// colorful backdrop (the live panel follows the hovered tile).
 fn draw_picker(ctx: &mut DrawCtx, body: Rect, tiles: &[(usize, Rect)], shown: usize, dx: f32) {
     let heading = Rect::new(body.x, body.y, body.w, 18.0);
-    ctx.text("Pick a look for your notch", heading, TextStyle::new(13.5, Weight::Bold, theme::TEXT).align(Align::Center));
+    ctx.text(
+        "Pick a look for your notch",
+        heading,
+        TextStyle::new(13.5, Weight::Bold, theme::TEXT).align(Align::Center),
+    );
     let sub = Rect::new(body.x, body.y + 17.0, body.w, 14.0);
     let hint = "Hover to preview, click to choose. You can change it later in Settings.";
-    ctx.text(hint, sub, TextStyle::new(10.5, Weight::Regular, theme::TEXT_DIM).align(Align::Center));
+    ctx.text(
+        hint,
+        sub,
+        TextStyle::new(10.5, Weight::Regular, theme::TEXT_DIM).align(Align::Center),
+    );
     for &(i, r) in tiles {
         let r = r.offset(dx, 0.0);
         // Backdrop standing in for the wallpaper.
@@ -1569,13 +1953,32 @@ fn draw_picker(ctx: &mut DrawCtx, body: Rect, tiles: &[(usize, Rect)], shown: us
             r,
             12.0,
             Point { x: r.x, y: r.y },
-            Point { x: r.right(), y: r.bottom() },
-            &[(0.0, Color::rgba(0.93, 0.30, 0.62, 1.0)), (0.5, Color::rgba(0.55, 0.38, 1.0, 1.0)), (1.0, Color::rgba(0.10, 0.85, 0.65, 1.0))],
+            Point {
+                x: r.right(),
+                y: r.bottom(),
+            },
+            &[
+                (0.0, Color::rgba(0.93, 0.30, 0.62, 1.0)),
+                (0.5, Color::rgba(0.55, 0.38, 1.0, 1.0)),
+                (1.0, Color::rgba(0.10, 0.85, 0.65, 1.0)),
+            ],
         );
         // The panel at this style's opacity.
-        ctx.fill_rect(r.inset(8.0, 8.0), 8.0, theme::BG.with_alpha(BACKGROUNDS[i].2));
-        ctx.text(BACKGROUNDS[i].1, r.inset(8.0, 8.0), TextStyle::new(12.5, Weight::Bold, theme::TEXT).align(Align::Center));
-        let (color, width) = if i == shown { (theme::TEXT, 2.0) } else { (theme::BORDER, 1.0) };
+        ctx.fill_rect(
+            r.inset(8.0, 8.0),
+            8.0,
+            theme::BG.with_alpha(BACKGROUNDS[i].2),
+        );
+        ctx.text(
+            BACKGROUNDS[i].1,
+            r.inset(8.0, 8.0),
+            TextStyle::new(12.5, Weight::Bold, theme::TEXT).align(Align::Center),
+        );
+        let (color, width) = if i == shown {
+            (theme::TEXT, 2.0)
+        } else {
+            (theme::BORDER, 1.0)
+        };
         ctx.stroke_rect(r, 12.0, color, width, false);
     }
 }
@@ -1592,35 +1995,74 @@ struct Chip {
 
 /// Card editor: a hint line and one chip per page; shown cards are filled with
 /// their accent and numbered, and offer a "move left" arrow on hover.
-fn draw_editor(ctx: &mut DrawCtx, body: Rect, chips: &[Chip], hover: Option<(usize, bool)>, dx: f32) {
-    let hint = format!("Pick up to {MAX_CARDS} cards. Click to add or remove, \u{2190} moves a card left.");
+fn draw_editor(
+    ctx: &mut DrawCtx,
+    body: Rect,
+    chips: &[Chip],
+    hover: Option<(usize, bool)>,
+    dx: f32,
+) {
+    let hint = format!(
+        "Pick up to {MAX_CARDS} cards. Click to add or remove, \u{2190} moves a card left."
+    );
     let head = Rect::new(body.x, body.y, body.w, 16.0);
-    ctx.text(&hint, head, TextStyle::new(11.0, Weight::Regular, theme::TEXT_DIM).align(Align::Center));
+    ctx.text(
+        &hint,
+        head,
+        TextStyle::new(11.0, Weight::Regular, theme::TEXT_DIM).align(Align::Center),
+    );
     for chip in chips {
         let r = chip.rect.offset(dx, 0.0);
         let hovered = hover.map(|(p, _)| p) == Some(chip.page);
         match chip.position {
             Some(_) => {
-                ctx.fill_rect(r, CHIP_H / 2.0, chip.accent.with_alpha(if hovered { 0.95 } else { 0.78 }));
+                ctx.fill_rect(
+                    r,
+                    CHIP_H / 2.0,
+                    chip.accent.with_alpha(if hovered { 0.95 } else { 0.78 }),
+                );
             }
             None => {
-                ctx.fill_rect(r, CHIP_H / 2.0, if hovered { theme::CARD_HOVER } else { theme::CARD });
+                ctx.fill_rect(
+                    r,
+                    CHIP_H / 2.0,
+                    if hovered {
+                        theme::CARD_HOVER
+                    } else {
+                        theme::CARD
+                    },
+                );
                 ctx.stroke_rect(r, CHIP_H / 2.0, chip.accent.with_alpha(0.6), 1.0, false);
             }
         }
         let mut text_x = r.x + 10.0;
         if let Some(pos) = chip.position {
-            let c = Point { x: r.x + 13.0, y: r.center().y };
+            let c = Point {
+                x: r.x + 13.0,
+                y: r.center().y,
+            };
             ctx.fill_circle(c, 8.0, Color::rgba(0.0, 0.0, 0.0, 0.35));
             let n = Rect::new(c.x - 8.0, c.y - 8.0, 16.0, 16.0);
-            ctx.text(&(pos + 1).to_string(), n, TextStyle::new(10.5, Weight::Bold, theme::TEXT).align(Align::Center));
+            ctx.text(
+                &(pos + 1).to_string(),
+                n,
+                TextStyle::new(10.5, Weight::Bold, theme::TEXT).align(Align::Center),
+            );
             text_x = r.x + 25.0;
         }
         let movable = chip.position.is_some_and(|p| p > 0) && hovered;
-        let text_right = if movable { r.right() - CHIP_MOVE_W } else { r.right() - 8.0 };
+        let text_right = if movable {
+            r.right() - CHIP_MOVE_W
+        } else {
+            r.right() - 8.0
+        };
         let label = Rect::new(text_x, r.y, (text_right - text_x).max(0.0), r.h);
         ctx.push_clip(label);
-        ctx.text(&chip.title, label, TextStyle::new(11.5, Weight::Medium, theme::TEXT));
+        ctx.text(
+            &chip.title,
+            label,
+            TextStyle::new(11.5, Weight::Medium, theme::TEXT),
+        );
         ctx.pop_clip();
         if movable {
             let on_arrow = hover == Some((chip.page, true));
@@ -1647,17 +2089,36 @@ fn draw_card_background(ctx: &mut DrawCtx, r: Rect, accent: Color, hovered: bool
         r,
         theme::CARD_RADIUS,
         Point { x: r.x, y: r.y },
-        Point { x: r.right(), y: r.bottom() },
-        &[(0.0, accent.with_alpha(0.78 + boost)), (0.6, accent.with_alpha(0.52 + boost)), (1.0, accent.with_alpha(0.38 + boost))],
+        Point {
+            x: r.right(),
+            y: r.bottom(),
+        },
+        &[
+            (0.0, accent.with_alpha(0.78 + boost)),
+            (0.6, accent.with_alpha(0.52 + boost)),
+            (1.0, accent.with_alpha(0.38 + boost)),
+        ],
     );
     ctx.fill_rect_gradient(
         r,
         theme::CARD_RADIUS,
         Point { x: r.x, y: r.y },
-        Point { x: r.x, y: r.y + r.h * 0.5 },
-        &[(0.0, Color::rgba(1.0, 1.0, 1.0, 0.10)), (1.0, Color::rgba(1.0, 1.0, 1.0, 0.0))],
+        Point {
+            x: r.x,
+            y: r.y + r.h * 0.5,
+        },
+        &[
+            (0.0, Color::rgba(1.0, 1.0, 1.0, 0.10)),
+            (1.0, Color::rgba(1.0, 1.0, 1.0, 0.0)),
+        ],
     );
-    ctx.stroke_rect(r, theme::CARD_RADIUS, accent.with_alpha(if hovered { 0.75 } else { 0.40 }), 1.0, false);
+    ctx.stroke_rect(
+        r,
+        theme::CARD_RADIUS,
+        accent.with_alpha(if hovered { 0.75 } else { 0.40 }),
+        1.0,
+        false,
+    );
 }
 
 fn draw_battery(ctx: &mut DrawCtx, center: Point, battery: &Battery) {
@@ -1677,20 +2138,33 @@ fn draw_battery(ctx: &mut DrawCtx, center: Point, battery: &Battery) {
 
 fn startup_command() -> std::io::Result<Vec<u16>> {
     let exe = std::env::current_exe()?;
-    Ok(std::iter::once(b'"' as u16).chain(exe.as_os_str().encode_wide())
-        .chain([b'"' as u16, 0]).collect())
+    Ok(std::iter::once(b'"' as u16)
+        .chain(exe.as_os_str().encode_wide())
+        .chain([b'"' as u16, 0])
+        .collect())
 }
 
 fn startup_enabled() -> bool {
-    let Ok(expected) = startup_command() else { return false };
+    let Ok(expected) = startup_command() else {
+        return false;
+    };
     let mut actual = vec![0u16; expected.len()];
     let mut size = (actual.len() * 2) as u32;
     let read = unsafe {
-        RegGetValueW(HKEY_CURRENT_USER, RUN_KEY, RUN_VALUE, RRF_RT_REG_SZ, None,
-            Some(actual.as_mut_ptr().cast()), Some(&mut size))
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            RUN_KEY,
+            RUN_VALUE,
+            RRF_RT_REG_SZ,
+            None,
+            Some(actual.as_mut_ptr().cast()),
+            Some(&mut size),
+        )
     };
-    read.is_ok() && size as usize == actual.len() * 2
-        && String::from_utf16_lossy(&actual).eq_ignore_ascii_case(&String::from_utf16_lossy(&expected))
+    read.is_ok()
+        && size as usize == actual.len() * 2
+        && String::from_utf16_lossy(&actual)
+            .eq_ignore_ascii_case(&String::from_utf16_lossy(&expected))
 }
 
 fn set_startup(enable: bool) {
@@ -1780,7 +2254,10 @@ fn dropped_paths(drop: HDROP) -> Vec<PathBuf> {
 fn point_from_lparam(lparam: LPARAM, scale: f32) -> Point {
     let x = (lparam.0 & 0xFFFF) as i16 as f32;
     let y = ((lparam.0 >> 16) & 0xFFFF) as i16 as f32;
-    Point { x: x / scale, y: y / scale }
+    Point {
+        x: x / scale,
+        y: y / scale,
+    }
 }
 
 extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
@@ -1811,11 +2288,17 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
             WM_LBUTTONUP => app.on_button(point_from_lparam(lparam, app.scale), false, false),
             WM_MOUSEWHEEL => {
                 let delta = ((wparam.0 >> 16) & 0xFFFF) as i16 as f32 / WHEEL_DELTA as f32;
-                let mut pt = POINT { x: (lparam.0 & 0xFFFF) as i16 as i32, y: ((lparam.0 >> 16) & 0xFFFF) as i16 as i32 };
+                let mut pt = POINT {
+                    x: (lparam.0 & 0xFFFF) as i16 as i32,
+                    y: ((lparam.0 >> 16) & 0xFFFF) as i16 as i32,
+                };
                 unsafe {
                     let _ = ScreenToClient(hwnd, &mut pt);
                 }
-                let pt = Point { x: pt.x as f32 / app.scale, y: pt.y as f32 / app.scale };
+                let pt = Point {
+                    x: pt.x as f32 / app.scale,
+                    y: pt.y as f32 / app.scale,
+                };
                 if app.is_expanded() && app.page_mouse(Mouse::Wheel(pt, delta)) && !app.animating {
                     app.redraw();
                 }
@@ -1831,6 +2314,12 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
             WM_DISPLAYCHANGE | WM_DPICHANGED => app.place_window(),
             WM_TIMER if wparam.0 == TIMER_ANIM => app.step_animation(),
             WM_TIMER if wparam.0 == TIMER_TICK => app.on_tick(),
+            WM_TIMER if wparam.0 == TIMER_MEDIA => {
+                app.sync_media_timer();
+                if app.media_timer && !app.animating {
+                    app.redraw();
+                }
+            }
             WM_TIMER if wparam.0 == TIMER_COLLAPSE => app.on_collapse_timer(),
             WM_TIMER if wparam.0 == TIMER_MASCOT => app.on_mascot_timer(),
             WM_TIMER if wparam.0 == TIMER_PEEK => app.on_peek_timer(),
@@ -1857,16 +2346,25 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
 
 /// Development aid: `FALSELIGHT_OFFSET_X` shifts the notch horizontally (e.g. to run next to another instance).
 fn dev_offset_x() -> i32 {
-    std::env::var("FALSELIGHT_OFFSET_X").ok().and_then(|v| v.parse().ok()).unwrap_or(0)
+    std::env::var("FALSELIGHT_OFFSET_X")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0)
 }
 
 fn window_size(scale: f32) -> (i32, i32) {
-    ((theme::WINDOW_W * scale).round() as i32, (theme::WINDOW_H * scale).round() as i32)
+    (
+        (theme::WINDOW_W * scale).round() as i32,
+        (theme::WINDOW_H * scale).round() as i32,
+    )
 }
 
 pub fn run() -> Result<()> {
     unsafe {
-        TASKBAR_CREATED.store(RegisterWindowMessageW(w!("TaskbarCreated")), Ordering::Relaxed);
+        TASKBAR_CREATED.store(
+            RegisterWindowMessageW(w!("TaskbarCreated")),
+            Ordering::Relaxed,
+        );
         let instance = GetModuleHandleW(None)?;
         let class = w!("FalseLightNotch");
         let wc = WNDCLASSEXW {
@@ -1885,7 +2383,11 @@ pub fn run() -> Result<()> {
         let screen_w = GetSystemMetrics(SM_CXSCREEN);
 
         let hwnd = CreateWindowExW(
-            WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_ACCEPTFILES,
+            WS_EX_NOREDIRECTIONBITMAP
+                | WS_EX_TOPMOST
+                | WS_EX_TOOLWINDOW
+                | WS_EX_NOACTIVATE
+                | WS_EX_ACCEPTFILES,
             class,
             w!("FalseLight"),
             WS_POPUP,
@@ -1899,6 +2401,9 @@ pub fn run() -> Result<()> {
             None,
         )?;
 
+        let prefer_software =
+            pages::Profile::from_settings(&store::read_kv(SETTINGS_FILE)) == pages::Profile::Eco;
+        ada_core::gfx::prefer_software(prefer_software);
         let (gfx_hwnd, gfx) = match create_gfx(hwnd, px_w, px_h, scale) {
             Ok(gfx) => gfx,
             Err(err) => {
@@ -1915,8 +2420,16 @@ pub fn run() -> Result<()> {
             scale,
             monitor: None,
             expand: Spring::new(0.0, theme::SIZE_STIFFNESS, theme::SIZE_DAMPING),
-            width: Spring::new(theme::COLLAPSED_W, theme::SIZE_STIFFNESS, theme::SIZE_DAMPING),
-            height: Spring::new(theme::COLLAPSED_H, theme::SIZE_STIFFNESS, theme::SIZE_DAMPING),
+            width: Spring::new(
+                theme::COLLAPSED_W,
+                theme::SIZE_STIFFNESS,
+                theme::SIZE_DAMPING,
+            ),
+            height: Spring::new(
+                theme::COLLAPSED_H,
+                theme::SIZE_STIFFNESS,
+                theme::SIZE_DAMPING,
+            ),
             peek_t: Spring::new(0.0, 300.0, 30.0),
             page_shift: Spring::new(0.0, 420.0, 40.0),
             last_frame: Instant::now(),
@@ -1932,7 +2445,9 @@ pub fn run() -> Result<()> {
             battery: read_battery(),
             minute: GetLocalTime().wMinute,
             mascot: Mascot::new(),
-            mascot_enabled: store::read_kv(SETTINGS_FILE).get("mascot").map_or(true, |v| v != "0"),
+            mascot_enabled: false,
+            media_timer: false,
+            prefer_software,
             mascot_last: Instant::now(),
             waker,
             minimal: false,
@@ -1969,7 +2484,6 @@ pub fn run() -> Result<()> {
         let _ = RegisterDragDrop(hwnd, &droptarget::create(Box::new(ShellDrop)));
         let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
         SetTimer(hwnd, TIMER_TICK, 1000, None);
-        SetTimer(hwnd, TIMER_MASCOT, 500, None);
         // Development aid: `FALSELIGHT_TEST_PEEK=1` shows a sample peek at startup.
         if std::env::var_os("FALSELIGHT_TEST_PEEK").is_some() {
             worker::peek(Peek {
@@ -1993,7 +2507,14 @@ pub fn run() -> Result<()> {
                 }
             }
         };
-        for timer in [TIMER_ANIM, TIMER_TICK, TIMER_COLLAPSE, TIMER_MASCOT, TIMER_PEEK] {
+        for timer in [
+            TIMER_ANIM,
+            TIMER_TICK,
+            TIMER_COLLAPSE,
+            TIMER_MASCOT,
+            TIMER_PEEK,
+            TIMER_MEDIA,
+        ] {
             let _ = KillTimer(hwnd, timer);
         }
         let _ = RevokeDragDrop(hwnd);

@@ -2,7 +2,7 @@
 //! Optional borderless desktop clock window shown in the bottom-right corner
 //! of the primary monitor whenever the desktop (or the notch itself) is in front.
 
-use windows::core::{w, Error, PCWSTR, Result};
+use windows::core::{w, Error, Result, PCWSTR};
 use windows::Win32::Foundation::{
     GetLastError, ERROR_CLASS_ALREADY_EXISTS, HWND, LPARAM, LRESULT, RECT, SYSTEMTIME, WPARAM,
 };
@@ -129,7 +129,12 @@ impl DesktopClock {
             }
         };
 
-        let mut clock = Self { hwnd, gfx, last_minute: None, visible: false };
+        let mut clock = Self {
+            hwnd,
+            gfx,
+            last_minute: None,
+            visible: false,
+        };
         clock.tick();
         Ok(clock)
     }
@@ -150,7 +155,11 @@ impl DesktopClock {
             unsafe {
                 let _ = ShowWindow(
                     self.hwnd,
-                    if want_visible { SW_SHOWNOACTIVATE } else { SW_HIDE },
+                    if want_visible {
+                        SW_SHOWNOACTIVATE
+                    } else {
+                        SW_HIDE
+                    },
                 );
                 if want_visible {
                     let _ = SetWindowPos(
@@ -179,12 +188,32 @@ impl DesktopClock {
         let date_shadow = Color::rgba(0.0, 0.0, 0.0, 0.30);
 
         let _ = self.gfx.frame(|ctx| {
-            ctx.text(&time, time_rect.offset(0.0, 3.0), TextStyle::new(72.0, Weight::Bold, shadow_soft).align(Align::Right));
-            ctx.text(&time, time_rect.offset(0.0, 1.5), TextStyle::new(72.0, Weight::Bold, shadow_crisp).align(Align::Right));
-            ctx.text(&time, time_rect, TextStyle::new(72.0, Weight::Bold, white).align(Align::Right));
+            ctx.text(
+                &time,
+                time_rect.offset(0.0, 3.0),
+                TextStyle::new(72.0, Weight::Bold, shadow_soft).align(Align::Right),
+            );
+            ctx.text(
+                &time,
+                time_rect.offset(0.0, 1.5),
+                TextStyle::new(72.0, Weight::Bold, shadow_crisp).align(Align::Right),
+            );
+            ctx.text(
+                &time,
+                time_rect,
+                TextStyle::new(72.0, Weight::Bold, white).align(Align::Right),
+            );
 
-            ctx.text(&date, date_rect.offset(0.0, 1.5), TextStyle::new(18.0, Weight::Regular, date_shadow).align(Align::Right));
-            ctx.text(&date, date_rect, TextStyle::new(18.0, Weight::Regular, date_color).align(Align::Right));
+            ctx.text(
+                &date,
+                date_rect.offset(0.0, 1.5),
+                TextStyle::new(18.0, Weight::Regular, date_shadow).align(Align::Right),
+            );
+            ctx.text(
+                &date,
+                date_rect,
+                TextStyle::new(18.0, Weight::Regular, date_color).align(Align::Right),
+            );
         });
     }
 }

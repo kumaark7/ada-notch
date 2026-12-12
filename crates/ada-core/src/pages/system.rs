@@ -61,6 +61,10 @@ impl Page for SystemPage {
         "System".to_string()
     }
 
+    fn tick_when_hidden(&self) -> bool {
+        crate::pages::Profile::active() == crate::pages::Profile::Full
+    }
+
     fn tick(&mut self) -> bool {
         if let Some((idle, total)) = read_cpu_times() {
             if let Some((prev_idle, prev_total)) = self.prev_times {
@@ -100,7 +104,10 @@ impl Page for SystemPage {
 
         draw_gauge(
             ctx,
-            Point { x: left.x + left.w * 0.25, y: ring_y },
+            Point {
+                x: left.x + left.w * 0.25,
+                y: ring_y,
+            },
             label_y,
             self.cpu_pct,
             "CPU",
@@ -108,7 +115,10 @@ impl Page for SystemPage {
         );
         draw_gauge(
             ctx,
-            Point { x: left.x + left.w * 0.75, y: ring_y },
+            Point {
+                x: left.x + left.w * 0.75,
+                y: ring_y,
+            },
             label_y,
             self.ram.map(|r| r.percent),
             "RAM",
@@ -138,14 +148,26 @@ impl Page for SystemPage {
         let chart = Rect::new(inner.x, inner.y + 17.0, inner.w, (inner.h - 37.0).max(0.0));
         let guide = theme::TEXT_FAINT.with_alpha(0.16);
         ctx.line(
-            Point { x: chart.x, y: chart.y + chart.h * 0.5 },
-            Point { x: chart.right(), y: chart.y + chart.h * 0.5 },
+            Point {
+                x: chart.x,
+                y: chart.y + chart.h * 0.5,
+            },
+            Point {
+                x: chart.right(),
+                y: chart.y + chart.h * 0.5,
+            },
             guide,
             1.0,
         );
         ctx.line(
-            Point { x: chart.x, y: chart.bottom() },
-            Point { x: chart.right(), y: chart.bottom() },
+            Point {
+                x: chart.x,
+                y: chart.bottom(),
+            },
+            Point {
+                x: chart.right(),
+                y: chart.bottom(),
+            },
             guide,
             1.0,
         );
@@ -158,7 +180,15 @@ impl Page for SystemPage {
             );
         } else if self.len == 1 {
             let y = chart.bottom() - (self.sample_at(0) / 100.0).clamp(0.0, 1.0) * chart.h;
-            ctx.line(Point { x: chart.x, y }, Point { x: chart.right(), y }, cpu_col, 1.5);
+            ctx.line(
+                Point { x: chart.x, y },
+                Point {
+                    x: chart.right(),
+                    y,
+                },
+                cpu_col,
+                1.5,
+            );
         } else {
             // Fixed 60 s time axis; the newest sample sits at the right edge.
             let step = chart.w / (SPARK_CAP - 1) as f32;
@@ -210,8 +240,14 @@ impl Page for SystemPage {
 
         let chart = Rect::new(area.x, area.y + 30.0, area.w, (area.h - 48.0).max(8.0));
         ctx.line(
-            Point { x: chart.x, y: chart.bottom() },
-            Point { x: chart.right(), y: chart.bottom() },
+            Point {
+                x: chart.x,
+                y: chart.bottom(),
+            },
+            Point {
+                x: chart.right(),
+                y: chart.bottom(),
+            },
             theme::TEXT.with_alpha(0.18),
             1.0,
         );
@@ -219,7 +255,15 @@ impl Page for SystemPage {
         let start = self.len - count;
         if count == 1 {
             let y = chart.bottom() - (self.sample_at(start) / 100.0).clamp(0.0, 1.0) * chart.h;
-            ctx.line(Point { x: chart.x, y }, Point { x: chart.right(), y }, theme::TEXT, 1.5);
+            ctx.line(
+                Point { x: chart.x, y },
+                Point {
+                    x: chart.right(),
+                    y,
+                },
+                theme::TEXT,
+                1.5,
+            );
         } else if count >= 2 {
             let step = chart.w / (CARD_SPARK - 1) as f32;
             let point_for = |i: usize| {
@@ -259,7 +303,14 @@ fn cpu_color(pct: f32) -> Color {
     }
 }
 
-fn draw_gauge(ctx: &mut DrawCtx, center: Point, label_y: f32, pct: Option<f32>, label: &str, color: Color) {
+fn draw_gauge(
+    ctx: &mut DrawCtx,
+    center: Point,
+    label_y: f32,
+    pct: Option<f32>,
+    label: &str,
+    color: Color,
+) {
     let radius = 26.0;
     let stroke = 5.0;
     ctx.stroke_circle(center, radius, color.with_alpha(0.18), stroke);

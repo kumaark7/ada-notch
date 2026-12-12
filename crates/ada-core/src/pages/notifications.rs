@@ -71,12 +71,20 @@ pub struct NotificationsPage {
 }
 
 fn now_secs() -> i64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
 }
 
 fn layout(area: Rect) -> (Rect, Rect, Rect) {
     let (top, rest) = area.split_top(TOP_H);
-    let clear = Rect::new(top.right() - CLEAR_W, top.y + (top.h - CLEAR_H) / 2.0, CLEAR_W, CLEAR_H);
+    let clear = Rect::new(
+        top.right() - CLEAR_W,
+        top.y + (top.h - CLEAR_H) / 2.0,
+        CLEAR_W,
+        CLEAR_H,
+    );
     let list = Rect::new(rest.x, rest.y + GAP, rest.w, (rest.h - GAP).max(0.0));
     (top, clear, list)
 }
@@ -137,7 +145,7 @@ impl Page for NotificationsPage {
                     changed = true;
                     self.items.push(item);
                     // Stable sort keeps arrival order for equal times.
-                    self.items.sort_by(|a, b| b.time.cmp(&a.time));
+                    self.items.sort_by_key(|item| std::cmp::Reverse(item.time));
                     self.items.truncate(MAX_ITEMS);
                 }
             }
@@ -165,7 +173,8 @@ impl Page for NotificationsPage {
             Status::Active => None,
         };
         if let Some(message) = message {
-            let style = TextStyle::new(12.0, Weight::Regular, theme::TEXT_FAINT).align(Align::Center);
+            let style =
+                TextStyle::new(12.0, Weight::Regular, theme::TEXT_FAINT).align(Align::Center);
             ctx.text(message, area, style);
             return;
         }
@@ -180,14 +189,34 @@ impl Page for NotificationsPage {
             1 => "1 recent".to_string(),
             n => format!("{n} recent"),
         };
-        ctx.text(&summary, Rect::new(top.x + 2.0, top.y, (top.w - CLEAR_W - 6.0).max(0.0), top.h), TextStyle::new(10.0, Weight::Regular, theme::TEXT_FAINT));
+        ctx.text(
+            &summary,
+            Rect::new(top.x + 2.0, top.y, (top.w - CLEAR_W - 6.0).max(0.0), top.h),
+            TextStyle::new(10.0, Weight::Regular, theme::TEXT_FAINT),
+        );
         if count > 0 {
-            ctx.fill_rect(clear, CLEAR_H / 2.0, if self.hover_clear { theme::CARD_HOVER } else { theme::CARD });
-            ctx.text("Clear", clear, TextStyle::new(10.0, Weight::Medium, theme::TEXT_DIM).align(Align::Center));
+            ctx.fill_rect(
+                clear,
+                CLEAR_H / 2.0,
+                if self.hover_clear {
+                    theme::CARD_HOVER
+                } else {
+                    theme::CARD
+                },
+            );
+            ctx.text(
+                "Clear",
+                clear,
+                TextStyle::new(10.0, Weight::Medium, theme::TEXT_DIM).align(Align::Center),
+            );
         }
 
         if self.items.is_empty() {
-            ctx.text("No notifications", list, TextStyle::new(12.0, Weight::Regular, theme::TEXT_FAINT).align(Align::Center));
+            ctx.text(
+                "No notifications",
+                list,
+                TextStyle::new(12.0, Weight::Regular, theme::TEXT_FAINT).align(Align::Center),
+            );
             return;
         }
 
@@ -289,7 +318,10 @@ impl Drop for EventGuard<'_> {
     }
 }
 
-enum Kick { Changed, Stop }
+enum Kick {
+    Changed,
+    Stop,
+}
 
 impl Drop for NotificationsPage {
     fn drop(&mut self) {
@@ -306,21 +338,33 @@ fn watch(tx: Sender<Msg>, waker: Waker, kick_tx: Sender<Kick>, kick_rx: Receiver
     let access = listener.RequestAccessAsync().and_then(worker::wait_for);
     match access {
         Ok(UserNotificationListenerAccessStatus::Allowed) => {}
-        Ok(UserNotificationListenerAccessStatus::Denied) => return report(&tx, waker, Status::Denied),
+        Ok(UserNotificationListenerAccessStatus::Denied) => {
+            return report(&tx, waker, Status::Denied)
+        }
         // Unspecified (or an error): an unpackaged exe usually cannot be prompted.
         Ok(_) | Err(_) => return report(&tx, waker, Status::Unsupported),
     }
 
     // Try the change event; it often fails for unpackaged apps, then we poll.
     let event_token = {
-        let handler = windows::Foundation::TypedEventHandler::<UserNotificationListener, windows::UI::Notifications::UserNotificationChangedEventArgs>::new(move |_, _| {
+        let handler = windows::Foundation::TypedEventHandler::<
+            UserNotificationListener,
+            windows::UI::Notifications::UserNotificationChangedEventArgs,
+        >::new(move |_, _| {
             let _ = kick_tx.send(Kick::Changed);
             Ok(())
         });
         listener.NotificationChanged(&handler).ok()
     };
-    let wait = if event_token.is_some() { SAFETY_POLL_EVERY } else { POLL_EVERY };
-    let _event_guard = event_token.map(|token| EventGuard { listener: &listener, token });
+    let wait = if event_token.is_some() {
+        SAFETY_POLL_EVERY
+    } else {
+        POLL_EVERY
+    };
+    let _event_guard = event_token.map(|token| EventGuard {
+        listener: &listener,
+        token,
+    });
 
     // A first scan that cannot be read at all means this PC does not support it.
     let mut seen: HashSet<u32> = HashSet::new();
@@ -351,7 +395,9 @@ fn watch(tx: Sender<Msg>, waker: Waker, kick_tx: Sender<Kick>, kick_rx: Receiver
         if tx.send(Msg::Ping).is_err() {
             return;
         }
-        let Some(current) = scan(&listener) else { continue };
+        let Some(current) = scan(&listener) else {
+            continue;
+        };
         let ids: HashSet<u32> = current.iter().map(|(id, _)| *id).collect();
         let mut fresh: Vec<Item> = Vec::new();
         for (id, item) in current {
@@ -372,7 +418,11 @@ fn watch(tx: Sender<Msg>, waker: Waker, kick_tx: Sender<Kick>, kick_rx: Receiver
                 icon: "\u{E7E7}".to_string(),
                 emoji: false,
                 accent: theme::BLUE,
-                title: if item.title.is_empty() { item.app.clone() } else { format!("{}: {}", item.app, item.title) },
+                title: if item.title.is_empty() {
+                    item.app.clone()
+                } else {
+                    format!("{}: {}", item.app, item.title)
+                },
                 body: item.body.clone(),
                 seconds: 5.0,
             });
@@ -385,7 +435,12 @@ fn watch(tx: Sender<Msg>, waker: Waker, kick_tx: Sender<Kick>, kick_rx: Receiver
 /// All current toasts as (id, parsed item). The item is `None` when the toast
 /// has no readable text. Returns `None` if the list itself cannot be read.
 fn scan(listener: &UserNotificationListener) -> Option<Vec<(u32, Option<Item>)>> {
-    let list = worker::wait_for(listener.GetNotificationsAsync(NotificationKinds::Toast).ok()?).ok()?;
+    let list = worker::wait_for(
+        listener
+            .GetNotificationsAsync(NotificationKinds::Toast)
+            .ok()?,
+    )
+    .ok()?;
     let mut out = Vec::new();
     for n in list {
         let Ok(id) = n.Id() else { continue };
@@ -403,7 +458,10 @@ fn parse(n: &windows::UI::Notifications::UserNotification) -> Option<Item> {
         .unwrap_or_default();
     let mut texts: Vec<String> = Vec::new();
     if let Ok(binding_name) = KnownNotificationBindings::ToastGeneric() {
-        let binding = n.Notification().and_then(|x| x.Visual()).and_then(|v| v.GetBinding(&binding_name));
+        let binding = n
+            .Notification()
+            .and_then(|x| x.Visual())
+            .and_then(|v| v.GetBinding(&binding_name));
         if let Ok(elements) = binding.and_then(|b| b.GetTextElements()) {
             for el in elements {
                 if let Ok(t) = el.Text() {
@@ -427,6 +485,15 @@ fn parse(n: &windows::UI::Notifications::UserNotification) -> Option<Item> {
         .CreationTime()
         .map(|t| t.UniversalTime / 10_000_000 - FILETIME_TO_UNIX_SECS)
         .unwrap_or_else(|_| now_secs());
-    let app = if app.is_empty() { "Notification".to_string() } else { app };
-    Some(Item { app, title, body, time })
+    let app = if app.is_empty() {
+        "Notification".to_string()
+    } else {
+        app
+    };
+    Some(Item {
+        app,
+        title,
+        body,
+        time,
+    })
 }

@@ -3,6 +3,11 @@ name: Release
 
 on:
   workflow_dispatch:
+    inputs:
+      previous_ref:
+        description: Commit SHA of the previous FalseLight version
+        required: true
+        type: string
   push:
     tags: ["v*"]
 
@@ -18,6 +23,8 @@ jobs:
         shell: pwsh
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
 
       - uses: dtolnay/rust-toolchain@stable
 
@@ -55,15 +62,39 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Test installer isolation on the runner
+        env:
+          PREVIOUS_REF: ${{ inputs.previous_ref || vars.FALSELIGHT_UPGRADE_FROM_REF }}
         run: |
-          $initial = "dist/FalseLight-Setup-$env:FALSELIGHT_VERSION.exe"
-          $next = [version]$env:FALSELIGHT_VERSION
-          $env:FALSELIGHT_VERSION = "$($next.Major).$($next.Minor).$($next.Build + 1)"
-          $upgrade = Join-Path $env:RUNNER_TEMP 'FalseLight-upgrade'
-          $iscc = Get-ChildItem "C:\Program Files*\Inno Setup*\ISCC.exe" | Select-Object -First 1
-          & $iscc.FullName "/O$upgrade" installer\falselight.iss
+          if ($env:PREVIOUS_REF -cnotmatch '^[0-9a-f]{40}$') { throw 'Supply the prior FalseLight commit SHA.' }
+          $previous = Join-Path $env:RUNNER_TEMP 'FalseLight-previous'
+          git fetch --no-tags origin $env:PREVIOUS_REF
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          ./tools/test-installer.ps1 -Installer $initial -UpgradeInstaller "$upgrade/FalseLight-Setup-$env:FALSELIGHT_VERSION.exe"
+          git worktree add --detach $previous $env:PREVIOUS_REF
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $ada = Join-Path $env:RUNNER_TEMP 'Ada-upstream'
+          git init $ada
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git -C $ada fetch --depth 1 https://github.com/Yemresalcan/ada-notch.git 12e4819fec541c10c86103fff6c9e8aefe0d22a9
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git -C $ada checkout --detach FETCH_HEAD
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo build --manifest-path "$ada/Cargo.toml" --release --locked
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $upgrade = "dist/FalseLight-Setup-$env:FALSELIGHT_VERSION.exe"
+          $iscc = Get-ChildItem "C:\Program Files*\Inno Setup*\ISCC.exe" | Select-Object -First 1
+          Push-Location $previous
+          try {
+            $match = Select-String -Path Cargo.toml -Pattern '^\s*version\s*=\s*"([^"]+)"' | Select-Object -First 1
+            $old = $match.Matches[0].Groups[1].Value
+            if ([version]$old -ge [version]$env:FALSELIGHT_VERSION) { throw 'Prior version must be older.' }
+            $env:FALSELIGHT_VERSION = $old
+            ./tools/build-release.ps1
+            & $iscc.FullName installer\falselight.iss
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } finally {
+            Pop-Location
+          }
+          ./tools/test-installer.ps1 -Installer "$previous/dist/FalseLight-Setup-$old.exe" -UpgradeInstaller $upgrade -AdaExecutable "$ada/target/release/ada.exe"
 
       - name: Package portable distribution
         run: Compress-Archive -Path dist/FalseLight.exe,LICENSE,NOTICE -DestinationPath dist/FalseLight-Portable.zip

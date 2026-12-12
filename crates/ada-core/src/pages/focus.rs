@@ -93,7 +93,11 @@ struct LocalDate {
 impl LocalDate {
     fn now() -> Self {
         let st = unsafe { GetLocalTime() };
-        Self { y: st.wYear, m: st.wMonth, d: st.wDay }
+        Self {
+            y: st.wYear,
+            m: st.wMonth,
+            d: st.wDay,
+        }
     }
 
     fn format(self) -> String {
@@ -137,7 +141,10 @@ fn layout(area: Rect) -> Layout {
 }
 
 fn format_mm_ss(rem: Duration, max_secs: u64) -> String {
-    let secs = rem.as_secs().saturating_add(u64::from(rem.subsec_nanos() > 0)).min(max_secs);
+    let secs = rem
+        .as_secs()
+        .saturating_add(u64::from(rem.subsec_nanos() > 0))
+        .min(max_secs);
     format!("{:02}:{:02}", secs / 60, secs % 60)
 }
 
@@ -154,9 +161,24 @@ fn card_layout(area: Rect) -> CardLayout {
     let bar = Rect::new(area.x, area.bottom() - bar_h, area.w, bar_h);
     let mid_h = (bar.y - header.bottom()).max(0.0);
     let play_y = header.bottom() + (mid_h - CARD_BTN_SIZE).max(0.0) / 2.0;
-    let play = Rect::new(area.right() - CARD_BTN_SIZE, play_y, CARD_BTN_SIZE, CARD_BTN_SIZE);
-    let time = Rect::new(area.x, header.bottom(), (play.x - 6.0 - area.x).max(0.0), mid_h);
-    CardLayout { header, time, play, bar }
+    let play = Rect::new(
+        area.right() - CARD_BTN_SIZE,
+        play_y,
+        CARD_BTN_SIZE,
+        CARD_BTN_SIZE,
+    );
+    let time = Rect::new(
+        area.x,
+        header.bottom(),
+        (play.x - 6.0 - area.x).max(0.0),
+        mid_h,
+    );
+    CardLayout {
+        header,
+        time,
+        play,
+        bar,
+    }
 }
 
 pub struct FocusPage {
@@ -176,7 +198,9 @@ impl FocusPage {
         let today_str = date.format();
         let kv = store::read_kv(FILE);
         let done_today = if kv.get("date").map(String::as_str) == Some(today_str.as_str()) {
-            kv.get("done").and_then(|v| v.parse::<u32>().ok()).unwrap_or(0)
+            kv.get("done")
+                .and_then(|v| v.parse::<u32>().ok())
+                .unwrap_or(0)
         } else {
             0
         };
@@ -190,7 +214,8 @@ impl FocusPage {
             hover: None,
             card_hover: false,
         };
-        if kv.contains_key("date") && kv.get("date").map(String::as_str) != Some(today_str.as_str()) {
+        if kv.contains_key("date") && kv.get("date").map(String::as_str) != Some(today_str.as_str())
+        {
             page.save();
         }
         page
@@ -224,7 +249,7 @@ impl FocusPage {
                     self.done_today = self.done_today.saturating_add(1);
                     self.save();
                 }
-                if self.completed_focus % SESSIONS_PER_CYCLE == 0 {
+                if self.completed_focus.is_multiple_of(SESSIONS_PER_CYCLE) {
                     Phase::LongBreak
                 } else {
                     Phase::ShortBreak
@@ -236,9 +261,15 @@ impl FocusPage {
 
     fn session_number(&self) -> u32 {
         match self.state {
-            State::Idle | State::Running { phase: Phase::Focus, .. } | State::Paused { phase: Phase::Focus, .. } => {
-                (self.completed_focus % SESSIONS_PER_CYCLE) + 1
+            State::Idle
+            | State::Running {
+                phase: Phase::Focus,
+                ..
             }
+            | State::Paused {
+                phase: Phase::Focus,
+                ..
+            } => (self.completed_focus % SESSIONS_PER_CYCLE) + 1,
             State::Running { .. } | State::Paused { .. } => {
                 (self.completed_focus.saturating_sub(1) % SESSIONS_PER_CYCLE) + 1
             }
@@ -251,7 +282,9 @@ impl FocusPage {
         } else {
             layout(area).buttons
         };
-        ALL_BTNS.into_iter().find(|&b| rects[b as usize].contains(p))
+        ALL_BTNS
+            .into_iter()
+            .find(|&b| rects[b as usize].contains(p))
     }
 
     fn on_click(&mut self, btn: Btn) -> bool {
@@ -283,11 +316,17 @@ impl FocusPage {
                 self.state = match self.state {
                     State::Running { phase, .. } => {
                         let next = self.next_phase(phase, false);
-                        State::Running { phase: next, ends_at: Instant::now() + next.duration() }
+                        State::Running {
+                            phase: next,
+                            ends_at: Instant::now() + next.duration(),
+                        }
                     }
                     State::Paused { phase, .. } => {
                         let next = self.next_phase(phase, false);
-                        State::Paused { phase: next, remaining: next.duration() }
+                        State::Paused {
+                            phase: next,
+                            remaining: next.duration(),
+                        }
                     }
                     // Nothing to skip before a session has started.
                     State::Idle => return false,
@@ -314,8 +353,15 @@ impl Page for FocusPage {
                 let next = self.next_phase(phase, true);
                 // Chain from the scheduled end so the 1 s tick does not add drift;
                 // after a long sleep start from now instead.
-                let start = if now.saturating_duration_since(ends_at) < next.duration() { ends_at } else { now };
-                self.state = State::Running { phase: next, ends_at: start + next.duration() };
+                let start = if now.saturating_duration_since(ends_at) < next.duration() {
+                    ends_at
+                } else {
+                    now
+                };
+                self.state = State::Running {
+                    phase: next,
+                    ends_at: start + next.duration(),
+                };
                 let (title, body, accent) = next.peek_info();
                 worker::peek(Peek {
                     icon: TOMATO.into(),
@@ -360,7 +406,10 @@ impl Page for FocusPage {
         };
 
         let fraction = (rem.as_secs_f32() / total.as_secs_f32()).clamp(0.0, 1.0);
-        let center = Point { x: lay.left.x + lay.left.w / 2.0, y: area.y + 35.5 };
+        let center = Point {
+            x: lay.left.x + lay.left.w / 2.0,
+            y: area.y + 35.5,
+        };
         ctx.stroke_circle(center, 32.0, ring_color.with_alpha(0.25), 5.0);
         ctx.arc(center, 32.0, fraction, ring_color, 5.0);
 
@@ -381,8 +430,20 @@ impl Page for FocusPage {
             let idx = btn as usize;
             let rect = lay.buttons[idx];
             let hovered = self.hover == Some(btn);
-            ctx.fill_rect(rect, 12.0, if hovered { theme::CARD_HOVER } else { theme::CARD });
-            let weight = if btn == Btn::Primary { Weight::Semibold } else { Weight::Medium };
+            ctx.fill_rect(
+                rect,
+                12.0,
+                if hovered {
+                    theme::CARD_HOVER
+                } else {
+                    theme::CARD
+                },
+            );
+            let weight = if btn == Btn::Primary {
+                Weight::Semibold
+            } else {
+                Weight::Medium
+            };
             ctx.text(
                 labels[idx],
                 rect,
@@ -390,7 +451,12 @@ impl Page for FocusPage {
             );
         }
 
-        let session_line = format!("Session {} of {} \u{00B7} {} done today", self.session_number(), SESSIONS_PER_CYCLE, self.done_today);
+        let session_line = format!(
+            "Session {} of {} \u{00B7} {} done today",
+            self.session_number(),
+            SESSIONS_PER_CYCLE,
+            self.done_today
+        );
         ctx.text(
             &session_line,
             lay.info,
@@ -422,23 +488,35 @@ impl Page for FocusPage {
     fn activity(&self) -> Option<Activity> {
         match self.state {
             State::Idle => None,
-            State::Running { .. } | State::Paused { .. } => {
-                Some(Activity { priority: ACTIVITY_PRIORITY, width: ACTIVITY_WIDTH })
-            }
+            State::Running { .. } | State::Paused { .. } => Some(Activity {
+                priority: ACTIVITY_PRIORITY,
+                width: ACTIVITY_WIDTH,
+            }),
         }
     }
 
     fn draw_activity(&mut self, ctx: &mut DrawCtx, notch: Rect) {
         let (phase, rem, paused) = match self.state {
             State::Idle => return,
-            State::Running { phase, ends_at } => (phase, ends_at.saturating_duration_since(Instant::now()), false),
+            State::Running { phase, ends_at } => (
+                phase,
+                ends_at.saturating_duration_since(Instant::now()),
+                false,
+            ),
             State::Paused { phase, remaining } => (phase, remaining, true),
         };
         let total = phase.duration();
         let fraction = (rem.as_secs_f32() / total.as_secs_f32()).clamp(0.0, 1.0);
-        let color = if paused { theme::WARN } else { phase.ring_color() };
+        let color = if paused {
+            theme::WARN
+        } else {
+            phase.ring_color()
+        };
 
-        let center = Point { x: notch.x + 18.0, y: notch.h / 2.0 };
+        let center = Point {
+            x: notch.x + 18.0,
+            y: notch.h / 2.0,
+        };
         ctx.stroke_circle(center, 7.0, color.with_alpha(0.25), 2.0);
         ctx.arc(center, 7.0, fraction, color, 2.0);
 
@@ -446,7 +524,11 @@ impl Page for FocusPage {
         let time_style = TextStyle::new(13.0, Weight::Bold, theme::TEXT).align(Align::Right);
         let time_w = (ctx.measure_text(&time_str, &time_style) + 4.0).max(40.0);
         let time_x = (notch.right() - 14.0 - time_w).max(notch.x);
-        ctx.text(&time_str, Rect::new(time_x, notch.y, time_w, notch.h), time_style);
+        ctx.text(
+            &time_str,
+            Rect::new(time_x, notch.y, time_w, notch.h),
+            time_style,
+        );
 
         let mid_x = notch.x + 30.0;
         let mid_w = (time_x - 6.0 - mid_x).max(0.0);
@@ -468,21 +550,38 @@ impl Page for FocusPage {
         let l = card_layout(area);
         let (phase, rem, running) = match self.state {
             State::Idle => (Phase::Focus, Phase::Focus.duration(), false),
-            State::Running { phase, ends_at } => (phase, ends_at.saturating_duration_since(Instant::now()), true),
+            State::Running { phase, ends_at } => (
+                phase,
+                ends_at.saturating_duration_since(Instant::now()),
+                true,
+            ),
             State::Paused { phase, remaining } => (phase, remaining, false),
         };
         let total = phase.duration();
 
-        ctx.text(GLYPH_TIMER, Rect::new(l.header.x, l.header.y, 15.0, l.header.h), TextStyle::icon(12.0, theme::TEXT));
+        ctx.text(
+            GLYPH_TIMER,
+            Rect::new(l.header.x, l.header.y, 15.0, l.header.h),
+            TextStyle::icon(12.0, theme::TEXT),
+        );
         let title_x = l.header.x + 18.0;
         ctx.text(
             phase.short_label(),
-            Rect::new(title_x, l.header.y, (l.header.right() - title_x).max(0.0), l.header.h),
+            Rect::new(
+                title_x,
+                l.header.y,
+                (l.header.right() - title_x).max(0.0),
+                l.header.h,
+            ),
             TextStyle::new(12.5, Weight::Bold, theme::TEXT),
         );
 
         let time_str = format_mm_ss(rem, total.as_secs());
-        ctx.text(&time_str, l.time, TextStyle::new(22.0, Weight::Bold, theme::TEXT));
+        ctx.text(
+            &time_str,
+            l.time,
+            TextStyle::new(22.0, Weight::Bold, theme::TEXT),
+        );
 
         let btn_bg = Color::rgba(1.0, 1.0, 1.0, if self.card_hover { 0.30 } else { 0.18 });
         ctx.fill_circle(l.play.center(), CARD_BTN_SIZE / 2.0, btn_bg);
@@ -497,7 +596,11 @@ impl Page for FocusPage {
         let frac = (1.0 - rem.as_secs_f32() / total.as_secs_f32()).clamp(0.0, 1.0);
         if frac > 0.0 {
             let fill_w = (l.bar.w * frac).min(l.bar.w);
-            ctx.fill_rect(Rect::new(l.bar.x, l.bar.y, fill_w, l.bar.h), radius.min(fill_w * 0.5), theme::TEXT);
+            ctx.fill_rect(
+                Rect::new(l.bar.x, l.bar.y, fill_w, l.bar.h),
+                radius.min(fill_w * 0.5),
+                theme::TEXT,
+            );
         }
         ctx.pop_clip();
     }

@@ -1,7 +1,8 @@
 # Run on a disposable Windows runner. Creates a mock legacy installation.
 param(
     [Parameter(Mandatory)][string]$Installer,
-    [Parameter(Mandatory)][string]$UpgradeInstaller
+    [Parameter(Mandatory)][string]$UpgradeInstaller,
+    [Parameter(Mandatory)][string]$AdaExecutable
 )
 
 $ErrorActionPreference = 'Stop'
@@ -33,10 +34,50 @@ New-Item -Path $originalKey -Force | Out-Null
 New-ItemProperty -LiteralPath $runKey -Name Ada -Value '"C:\Legacy\ada.exe"' | Out-Null
 New-ItemProperty -LiteralPath $runKey -Name YESDEV -Value '"C:\Legacy\yesdev.exe"' | Out-Null
 New-ItemProperty -LiteralPath $originalKey -Name DisplayName -Value 'Ada' | Out-Null
-Set-Content -LiteralPath (Join-Path $legacy 'ada.exe') -Value 'Original Ada executable fixture'
-Set-Content -LiteralPath (Join-Path $legacyProfile 'settings.txt') -Value 'Original Ada profile fixture'
+Copy-Item -LiteralPath $AdaExecutable -Destination (Join-Path $legacy 'ada.exe')
+$fixture = @('updates=0', 'mascot=0', 'disabled=clipboard,weather,football,notifications,privacy,media,games')
+Set-Content -LiteralPath (Join-Path $legacyProfile 'settings.txt') -Value $fixture
 Set-Content -LiteralPath (Join-Path $legacyCache 'cache.txt') -Value 'Original Ada cache fixture'
-Set-Content -LiteralPath (Join-Path $profile 'settings.txt') -Value 'FalseLight user data fixture'
+Set-Content -LiteralPath (Join-Path $profile 'settings.txt') -Value ($fixture + '# FalseLight upgrade fixture')
+$profileHash = (Get-FileHash -LiteralPath (Join-Path $profile 'settings.txt')).Hash
+
+Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+public static class InstallerWindows {
+    [DllImport("user32", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(string type, string title);
+    [DllImport("user32")] public static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
+    [DllImport("user32")] public static extern bool PostMessage(IntPtr window, uint message, IntPtr w, IntPtr l);
+    [DllImport("user32")] public static extern bool PostThreadMessage(uint thread, uint message, IntPtr w, IntPtr l);
+}
+'@
+
+function Get-AppWindow($process, $className) {
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    do {
+        if ($process.HasExited) { throw "$className ended during startup ($($process.ExitCode))." }
+        $window = [InstallerWindows]::FindWindow($className, $null)
+        [uint32]$windowPid = 0
+        if ($window -ne [IntPtr]::Zero) { [void][InstallerWindows]::GetWindowThreadProcessId($window, [ref]$windowPid) }
+        if ($windowPid -eq $process.Id) { return $window }
+        Start-Sleep -Milliseconds 50
+    } while ($clock.Elapsed.TotalSeconds -lt 15)
+    throw "No $className window for PID $($process.Id)."
+}
+
+function Assert-FalseLightExit {
+    param($Process, $Window)
+    if (![InstallerWindows]::PostMessage($Window, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) -or
+        !$Process.WaitForExit(10000) -or $Process.ExitCode -ne 0) {
+        throw 'Installed FalseLight did not shut down cleanly.'
+    }
+}
+
+function Assert-Profile {
+    if ((Get-FileHash -LiteralPath (Join-Path $profile 'settings.txt')).Hash -ne $profileHash) {
+        throw 'FalseLight settings were changed.'
+    }
+}
 
 $before = @((Join-Path $legacy 'ada.exe'), (Join-Path $legacyProfile 'settings.txt'),
             (Join-Path $legacyCache 'cache.txt')) | Get-FileHash
@@ -80,19 +121,55 @@ if (!(Test-Path -LiteralPath $desktopLink) -or !(Test-Path -LiteralPath $startLi
     throw 'FalseLight shortcuts were not created.'
 }
 $beforeVersion = Get-ItemPropertyValue -LiteralPath $forkKey -Name DisplayVersion
+$shell = New-Object -ComObject WScript.Shell
+foreach ($link in $desktopLink, $startLink) {
+    if ($shell.CreateShortcut($link).TargetPath -cne (Join-Path $directory 'FalseLight.exe')) {
+        throw "Incorrect shortcut target: $link"
+    }
+}
 Assert-Legacy
+$adaProcess = Start-Process -FilePath (Join-Path $legacy 'ada.exe') -PassThru
+$adaWindow = Get-AppWindow $adaProcess 'AdaNotch'
+$oldProcess = Start-Process -FilePath (Join-Path $directory 'FalseLight.exe') -PassThru
+$oldWindow = Get-AppWindow $oldProcess 'FalseLightNotch'
+Assert-FalseLightExit $oldProcess $oldWindow
+if ($adaProcess.HasExited) { throw 'Ada exited while the apps were running side by side.' }
 if ((Invoke-Setup $UpgradeInstaller "$options /TASKS=desktopicon") -ne 0) { throw 'Upgrade failed.' }
 $afterVersion = Get-ItemPropertyValue -LiteralPath $forkKey -Name DisplayVersion
 if ([version]$afterVersion -le [version]$beforeVersion) { throw 'Upgrade did not advance the installed version.' }
 if ((Get-ItemProperty -LiteralPath $runKey).FalseLight) { throw 'Upgrade retained the declined startup entry.' }
+Assert-Profile
 Assert-Legacy
+$newProcess = Start-Process -FilePath (Join-Path $directory 'FalseLight.exe') -PassThru
+$newWindow = Get-AppWindow $newProcess 'FalseLightNotch'
+Assert-FalseLightExit $newProcess $newWindow
 $uninstaller = Get-ChildItem -LiteralPath $directory -Filter 'unins*.exe' | Select-Object -First 1
 if (!$uninstaller -or (Invoke-Setup $uninstaller.FullName $options) -ne 0) { throw 'Uninstall failed.' }
 if ((Test-Path -LiteralPath (Join-Path $directory 'FalseLight.exe')) -or
     (Test-Path -LiteralPath $forkKey) -or (Test-Path -LiteralPath $desktopLink) -or
     (Test-Path -LiteralPath $startLink)) { throw 'FalseLight was not removed.' }
-if ((Get-Content -LiteralPath (Join-Path $profile 'settings.txt') -Raw).Trim() -cne 'FalseLight user data fixture') {
-    throw 'Uninstall changed the FalseLight profile.'
-}
+Assert-Profile
+if (Get-Process FalseLight -ErrorAction SilentlyContinue) { throw 'FalseLight process survived uninstallation.' }
+if ($adaProcess.HasExited) { throw 'Ada did not survive the FalseLight installer lifecycle.' }
 Assert-Legacy
+if ((Invoke-Setup $UpgradeInstaller "$options /TASKS=startup,desktopicon") -ne 0) {
+    throw 'Fresh installation of the current version failed.'
+}
+if ((Get-ItemPropertyValue -LiteralPath $forkKey -Name DisplayVersion) -cne $afterVersion) {
+    throw 'Fresh current installation has the wrong product version.'
+}
+$freshUninstaller = Get-ChildItem -LiteralPath $directory -Filter 'unins*.exe' | Select-Object -First 1
+if (!$freshUninstaller -or (Invoke-Setup $freshUninstaller.FullName $options) -ne 0) {
+    throw 'Fresh current installation did not uninstall.'
+}
+if ((Get-ItemProperty -LiteralPath $runKey).FalseLight -or (Test-Path -LiteralPath $forkKey)) {
+    throw 'Fresh current uninstall left registry entries.'
+}
+Assert-Profile
+Assert-Legacy
+[uint32]$adaPid = 0
+$adaThread = [InstallerWindows]::GetWindowThreadProcessId($adaWindow, [ref]$adaPid)
+if ($adaPid -eq $adaProcess.Id) {
+    [void][InstallerWindows]::PostThreadMessage($adaThread, 0x12, [IntPtr]::Zero, [IntPtr]::Zero)
+}
 Write-Host 'FalseLight install, upgrade, startup, and uninstall isolation passed.'

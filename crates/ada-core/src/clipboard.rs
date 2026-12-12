@@ -60,7 +60,9 @@ pub fn get_text(max_units: usize, history: bool) -> Option<String> {
             return None;
         }
         let slice = std::slice::from_raw_parts(ptr, units.min(max_units.saturating_add(1)));
-        let text = slice.iter().position(|&c| c == 0)
+        let text = slice
+            .iter()
+            .position(|&c| c == 0)
             .or_else(|| (units <= max_units).then_some(units))
             .map(|end| String::from_utf16_lossy(&slice[..end]));
         let _ = GlobalUnlock(mem);

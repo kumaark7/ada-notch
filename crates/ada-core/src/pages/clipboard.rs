@@ -72,7 +72,11 @@ fn single_line_preview(s: &str) -> String {
     let mut out = String::with_capacity(s.len().min(256));
     let mut prev_space = false;
     for ch in s.chars() {
-        let mapped = if matches!(ch, '\n' | '\r' | '\t') { ' ' } else { ch };
+        let mapped = if matches!(ch, '\n' | '\r' | '\t') {
+            ' '
+        } else {
+            ch
+        };
         if mapped == ' ' {
             if !out.is_empty() && !prev_space {
                 out.push(' ');
@@ -97,7 +101,8 @@ pub struct ClipboardPage {
 
 impl ClipboardPage {
     pub fn new(_waker: Waker) -> Self {
-        let mut items: Vec<String> = store::read_local_text(FILE).unwrap_or_default()
+        let mut items: Vec<String> = store::read_local_text(FILE)
+            .unwrap_or_default()
             .lines()
             .map(unescape_line)
             .filter(|text| !text.trim().is_empty() && text.chars().count() <= MAX_CHARS)
@@ -213,7 +218,10 @@ impl Page for ClipboardPage {
         if seq != self.last_seq {
             self.last_seq = seq;
             if let Some(text) = crate::clipboard::get_text(MAX_CHARS * 2, true) {
-                if !text.trim().is_empty() && text.chars().count() <= MAX_CHARS && self.push_item(text) {
+                if !text.trim().is_empty()
+                    && text.chars().count() <= MAX_CHARS
+                    && self.push_item(text)
+                {
                     redraw = true;
                 }
             }
@@ -235,7 +243,9 @@ impl Page for ClipboardPage {
         }
 
         let now = Instant::now();
-        let copied_row = self.copied.and_then(|(i, until)| (now < until).then_some(i));
+        let copied_row = self
+            .copied
+            .and_then(|(i, until)| (now < until).then_some(i));
         let hovered_row = self.hover.map(Hit::row);
 
         ctx.push_clip(area);
@@ -265,7 +275,11 @@ impl Page for ClipboardPage {
                 ROW_H,
             );
             let preview = single_line_preview(&self.items[i]);
-            ctx.text(&preview, text_rect, TextStyle::new(12.0, Weight::Regular, theme::TEXT));
+            ctx.text(
+                &preview,
+                text_rect,
+                TextStyle::new(12.0, Weight::Regular, theme::TEXT),
+            );
 
             if show_copied {
                 let copied_rect = Rect::new(row.right() - right_reserve, row.y, COPIED_W, ROW_H);

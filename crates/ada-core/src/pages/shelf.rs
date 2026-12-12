@@ -9,16 +9,20 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
 
-use windows::core::{w, Interface, GUID, HRESULT, IUnknown, IUnknown_Vtbl, PCWSTR};
+use windows::core::{w, IUnknown, IUnknown_Vtbl, Interface, GUID, HRESULT, PCWSTR};
 use windows::Win32::Foundation::{
-    BOOL, DRAGDROP_S_CANCEL, DRAGDROP_S_DROP, DRAGDROP_S_USEDEFAULTCURSORS, E_NOINTERFACE, E_POINTER, HWND, S_OK,
+    BOOL, DRAGDROP_S_CANCEL, DRAGDROP_S_DROP, DRAGDROP_S_USEDEFAULTCURSORS, E_NOINTERFACE,
+    E_POINTER, HWND, S_OK,
 };
 use windows::Win32::System::Com::IDataObject;
 use windows::Win32::System::Ole::{
-    DoDragDrop, IDropSource, IDropSource_Vtbl, DROPEFFECT, DROPEFFECT_COPY, DROPEFFECT_LINK, DROPEFFECT_NONE,
+    DoDragDrop, IDropSource, IDropSource_Vtbl, DROPEFFECT, DROPEFFECT_COPY, DROPEFFECT_LINK,
+    DROPEFFECT_NONE,
 };
-use windows::Win32::System::SystemServices::{MODIFIERKEYS_FLAGS, MK_LBUTTON};
-use windows::Win32::UI::Shell::{SHCreateItemFromParsingName, ShellExecuteW, BHID_DataObject, IShellItem};
+use windows::Win32::System::SystemServices::{MK_LBUTTON, MODIFIERKEYS_FLAGS};
+use windows::Win32::UI::Shell::{
+    BHID_DataObject, IShellItem, SHCreateItemFromParsingName, ShellExecuteW,
+};
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
 use crate::gfx::{Align, Color, DrawCtx, Point, Rect, TextStyle, Weight};
@@ -52,15 +56,16 @@ impl Kind {
         if path.is_dir() {
             return Kind::Folder;
         }
-        let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+        let ext = path
+            .extension()
+            .map(|e| e.to_string_lossy().to_lowercase())
+            .unwrap_or_default();
         match ext.as_str() {
-            "png" | "jpg" | "jpeg" | "gif" | "bmp" | "webp" | "ico" | "svg" | "tif" | "tiff" | "heic" | "avif" => {
-                Kind::Image
-            }
+            "png" | "jpg" | "jpeg" | "gif" | "bmp" | "webp" | "ico" | "svg" | "tif" | "tiff"
+            | "heic" | "avif" => Kind::Image,
             "url" | "lnk" | "webloc" => Kind::Link,
-            "pdf" | "doc" | "docx" | "txt" | "md" | "rtf" | "odt" | "xls" | "xlsx" | "csv" | "ppt" | "pptx" => {
-                Kind::Document
-            }
+            "pdf" | "doc" | "docx" | "txt" | "md" | "rtf" | "odt" | "xls" | "xlsx" | "csv"
+            | "ppt" | "pptx" => Kind::Document,
             _ => Kind::Generic,
         }
     }
@@ -152,7 +157,11 @@ impl ShelfPage {
     }
 
     fn save(&self) {
-        let lines: Vec<String> = self.items.iter().map(|i| i.path.to_string_lossy().into_owned()).collect();
+        let lines: Vec<String> = self
+            .items
+            .iter()
+            .map(|i| i.path.to_string_lossy().into_owned())
+            .collect();
         let _ = store::write_lines(STORE_FILE, &lines);
     }
 
@@ -165,8 +174,11 @@ impl ShelfPage {
         let tx = self.missing_tx.clone();
         let waker = self.waker;
         worker::spawn("shelf-check", move || {
-            let missing: Vec<PathBuf> = paths.into_iter()
-                .take_while(|_| !worker::stopping()).filter(|p| !p.exists()).collect();
+            let missing: Vec<PathBuf> = paths
+                .into_iter()
+                .take_while(|_| !worker::stopping())
+                .filter(|p| !p.exists())
+                .collect();
             let _ = tx.send(missing); // always reply so `checking` is cleared
             waker.wake();
         });
@@ -186,16 +198,29 @@ impl ShelfPage {
 
     fn tile_rect(&self, index: usize, area: Rect) -> Rect {
         let y = area.y + (area.h - TILE_H) / 2.0;
-        Rect::new(area.x + index as f32 * (TILE_W + GAP) - self.scroll, y, TILE_W, TILE_H)
+        Rect::new(
+            area.x + index as f32 * (TILE_W + GAP) - self.scroll,
+            y,
+            TILE_W,
+            TILE_H,
+        )
     }
 
     fn plus_rect(&self, area: Rect) -> Rect {
         let y = area.y + (area.h - TILE_H) / 2.0;
-        Rect::new(area.x + self.items.len() as f32 * (TILE_W + GAP) - self.scroll, y, PLUS_W, TILE_H)
+        Rect::new(
+            area.x + self.items.len() as f32 * (TILE_W + GAP) - self.scroll,
+            y,
+            PLUS_W,
+            TILE_H,
+        )
     }
 
     fn close_center(tile: Rect) -> Point {
-        Point { x: tile.right() - CLOSE_R - 3.0, y: tile.y + CLOSE_R + 3.0 }
+        Point {
+            x: tile.right() - CLOSE_R - 3.0,
+            y: tile.y + CLOSE_R + 3.0,
+        }
     }
 
     fn hit(&self, p: Point, area: Rect) -> Hit {
@@ -207,7 +232,11 @@ impl ShelfPage {
             if tile.contains(p) {
                 let c = Self::close_center(tile);
                 let (dx, dy) = (p.x - c.x, p.y - c.y);
-                return if dx * dx + dy * dy <= (CLOSE_R + 1.0) * (CLOSE_R + 1.0) { Hit::Close(i) } else { Hit::Tile(i) };
+                return if dx * dx + dy * dy <= (CLOSE_R + 1.0) * (CLOSE_R + 1.0) {
+                    Hit::Close(i)
+                } else {
+                    Hit::Tile(i)
+                };
             }
         }
         if self.plus_rect(area).contains(p) {
@@ -225,16 +254,35 @@ impl ShelfPage {
     }
 
     fn open(&self, index: usize) {
-        let Some(item) = self.items.get(index) else { return };
-        let wide: Vec<u16> = item.path.as_os_str().to_string_lossy().encode_utf16().chain(Some(0)).collect();
+        let Some(item) = self.items.get(index) else {
+            return;
+        };
+        let wide: Vec<u16> = item
+            .path
+            .as_os_str()
+            .to_string_lossy()
+            .encode_utf16()
+            .chain(Some(0))
+            .collect();
         unsafe {
-            ShellExecuteW(HWND::default(), w!("open"), PCWSTR(wide.as_ptr()), PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL);
+            ShellExecuteW(
+                HWND::default(),
+                w!("open"),
+                PCWSTR(wide.as_ptr()),
+                PCWSTR::null(),
+                PCWSTR::null(),
+                SW_SHOWNORMAL,
+            );
         }
     }
 
     fn draw_empty(&self, ctx: &mut DrawCtx, area: Rect) {
         ctx.stroke_rect(area, 12.0, theme::BORDER, 1.0, true);
-        ctx.text("\u{E896}", Rect::new(area.x, area.y + 10.0, area.w, 30.0), TextStyle::icon(22.0, theme::TEXT_DIM));
+        ctx.text(
+            "\u{E896}",
+            Rect::new(area.x, area.y + 10.0, area.w, 30.0),
+            TextStyle::icon(22.0, theme::TEXT_DIM),
+        );
         ctx.text(
             "Drop files here",
             Rect::new(area.x, area.y + 42.0, area.w, 18.0),
@@ -261,7 +309,8 @@ impl Page for ShelfPage {
                 continue;
             }
             let before = self.items.len();
-            self.items.retain(|i| !missing.iter().any(|m| same_path(m, &i.path)));
+            self.items
+                .retain(|i| !missing.iter().any(|m| same_path(m, &i.path)));
             if self.items.len() != before {
                 self.press = None;
                 self.save();
@@ -273,7 +322,7 @@ impl Page for ShelfPage {
 
     fn tick(&mut self) -> bool {
         self.ticks += 1;
-        if self.ticks % CHECK_EVERY == 0 {
+        if self.ticks.is_multiple_of(CHECK_EVERY) {
             self.start_check();
         }
         false
@@ -299,9 +348,21 @@ impl Page for ShelfPage {
                 continue;
             }
             let hovered = hovered_tile == Some(i);
-            ctx.fill_rect(tile, 10.0, if hovered { theme::CARD_HOVER } else { theme::CARD });
+            ctx.fill_rect(
+                tile,
+                10.0,
+                if hovered {
+                    theme::CARD_HOVER
+                } else {
+                    theme::CARD
+                },
+            );
             let (glyph, color) = item.kind.glyph();
-            ctx.text(glyph, Rect::new(tile.x, tile.y + 12.0, tile.w, 36.0), TextStyle::icon(28.0, color));
+            ctx.text(
+                glyph,
+                Rect::new(tile.x, tile.y + 12.0, tile.w, 36.0),
+                TextStyle::icon(28.0, color),
+            );
             ctx.text(
                 &item.name,
                 Rect::new(tile.x + 4.0, tile.y + 54.0, tile.w - 8.0, 18.0),
@@ -310,7 +371,11 @@ impl Page for ShelfPage {
             if hovered {
                 let c = Self::close_center(tile);
                 let on_close = hover == Hit::Close(i);
-                let bg = if on_close { theme::DANGER } else { Color::rgba(0.0, 0.0, 0.0, 0.55) };
+                let bg = if on_close {
+                    theme::DANGER
+                } else {
+                    Color::rgba(0.0, 0.0, 0.0, 0.55)
+                };
                 ctx.fill_circle(c, CLOSE_R, bg);
                 ctx.text(
                     "\u{E711}",
@@ -326,7 +391,11 @@ impl Page for ShelfPage {
                 ctx.fill_rect(plus, 10.0, theme::CARD);
             }
             ctx.stroke_rect(plus, 10.0, theme::BORDER, 1.0, true);
-            ctx.text("\u{E710}", Rect::new(plus.x, plus.y + 16.0, plus.w, 24.0), TextStyle::icon(16.0, theme::TEXT_DIM));
+            ctx.text(
+                "\u{E710}",
+                Rect::new(plus.x, plus.y + 16.0, plus.w, 24.0),
+                TextStyle::icon(16.0, theme::TEXT_DIM),
+            );
             ctx.text(
                 "Drop more",
                 Rect::new(plus.x, plus.y + 42.0, plus.w, 16.0),
@@ -431,7 +500,9 @@ impl Page for ShelfPage {
 
 /// Windows paths are case-insensitive.
 fn same_path(a: &Path, b: &Path) -> bool {
-    a.as_os_str().to_string_lossy().eq_ignore_ascii_case(&b.as_os_str().to_string_lossy())
+    a.as_os_str()
+        .to_string_lossy()
+        .eq_ignore_ascii_case(&b.as_os_str().to_string_lossy())
 }
 
 /// Minimal OLE drop source (left button released = drop, Esc = cancel). The
@@ -444,7 +515,11 @@ struct DropSource {
 }
 
 static DROP_SOURCE_VTBL: IDropSource_Vtbl = IDropSource_Vtbl {
-    base__: IUnknown_Vtbl { QueryInterface: ds_query_interface, AddRef: ds_add_ref, Release: ds_release },
+    base__: IUnknown_Vtbl {
+        QueryInterface: ds_query_interface,
+        AddRef: ds_add_ref,
+        Release: ds_release,
+    },
     QueryContinueDrag: ds_query_continue_drag,
     GiveFeedback: ds_give_feedback,
 };
@@ -452,13 +527,20 @@ static DROP_SOURCE_VTBL: IDropSource_Vtbl = IDropSource_Vtbl {
 impl DropSource {
     /// Returns an interface owning the initial reference.
     fn create() -> IDropSource {
-        let raw = Box::into_raw(Box::new(DropSource { vtbl: &DROP_SOURCE_VTBL, refs: AtomicU32::new(1) }));
+        let raw = Box::into_raw(Box::new(DropSource {
+            vtbl: &DROP_SOURCE_VTBL,
+            refs: AtomicU32::new(1),
+        }));
         // SAFETY: `raw` starts with a valid vtable pointer and carries one reference.
         unsafe { IDropSource::from_raw(raw as *mut c_void) }
     }
 }
 
-unsafe extern "system" fn ds_query_interface(this: *mut c_void, iid: *const GUID, out: *mut *mut c_void) -> HRESULT {
+unsafe extern "system" fn ds_query_interface(
+    this: *mut c_void,
+    iid: *const GUID,
+    out: *mut *mut c_void,
+) -> HRESULT {
     if iid.is_null() || out.is_null() {
         return E_POINTER;
     }
@@ -474,11 +556,17 @@ unsafe extern "system" fn ds_query_interface(this: *mut c_void, iid: *const GUID
 }
 
 unsafe extern "system" fn ds_add_ref(this: *mut c_void) -> u32 {
-    (*(this as *const DropSource)).refs.fetch_add(1, Ordering::Relaxed) + 1
+    (*(this as *const DropSource))
+        .refs
+        .fetch_add(1, Ordering::Relaxed)
+        + 1
 }
 
 unsafe extern "system" fn ds_release(this: *mut c_void) -> u32 {
-    let left = (*(this as *const DropSource)).refs.fetch_sub(1, Ordering::Release) - 1;
+    let left = (*(this as *const DropSource))
+        .refs
+        .fetch_sub(1, Ordering::Release)
+        - 1;
     if left == 0 {
         std::sync::atomic::fence(Ordering::Acquire);
         drop(Box::from_raw(this as *mut DropSource));
@@ -486,7 +574,11 @@ unsafe extern "system" fn ds_release(this: *mut c_void) -> u32 {
     left
 }
 
-unsafe extern "system" fn ds_query_continue_drag(_this: *mut c_void, escape: BOOL, keys: MODIFIERKEYS_FLAGS) -> HRESULT {
+unsafe extern "system" fn ds_query_continue_drag(
+    _this: *mut c_void,
+    escape: BOOL,
+    keys: MODIFIERKEYS_FLAGS,
+) -> HRESULT {
     if escape.as_bool() {
         DRAGDROP_S_CANCEL
     } else if (keys.0 & MK_LBUTTON.0) == 0 {
@@ -502,12 +594,27 @@ unsafe extern "system" fn ds_give_feedback(_this: *mut c_void, _effect: DROPEFFE
 
 /// Starts a (blocking, modal) OLE drag of `path`; the shelf keeps the item.
 fn drag_out(path: &Path) {
-    let wide: Vec<u16> = path.as_os_str().to_string_lossy().encode_utf16().chain(Some(0)).collect();
+    let wide: Vec<u16> = path
+        .as_os_str()
+        .to_string_lossy()
+        .encode_utf16()
+        .chain(Some(0))
+        .collect();
     unsafe {
-        let Ok(item) = SHCreateItemFromParsingName::<_, _, IShellItem>(PCWSTR(wide.as_ptr()), None) else { return };
-        let Ok(data) = item.BindToHandler::<_, IDataObject>(None, &BHID_DataObject) else { return };
+        let Ok(item) = SHCreateItemFromParsingName::<_, _, IShellItem>(PCWSTR(wide.as_ptr()), None)
+        else {
+            return;
+        };
+        let Ok(data) = item.BindToHandler::<_, IDataObject>(None, &BHID_DataObject) else {
+            return;
+        };
         let source = DropSource::create();
         let mut effect = DROPEFFECT_NONE;
-        let _ = DoDragDrop(&data, &source, DROPEFFECT_COPY | DROPEFFECT_LINK, &mut effect);
+        let _ = DoDragDrop(
+            &data,
+            &source,
+            DROPEFFECT_COPY | DROPEFFECT_LINK,
+            &mut effect,
+        );
     }
 }
