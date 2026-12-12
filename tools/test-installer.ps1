@@ -45,7 +45,9 @@ Add-Type @'
 using System;
 using System.Runtime.InteropServices;
 public static class InstallerWindows {
-    [DllImport("user32", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(string type, string title);
+    [DllImport("user32", CharSet=CharSet.Unicode)]
+    private static extern IntPtr FindWindow(string type, IntPtr title);
+    public static IntPtr FindWindowByClass(string type) => FindWindow(type, IntPtr.Zero);
     [DllImport("user32")] public static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
     [DllImport("user32")] public static extern bool PostMessage(IntPtr window, uint message, IntPtr w, IntPtr l);
     [DllImport("user32")] public static extern bool PostThreadMessage(uint thread, uint message, IntPtr w, IntPtr l);
@@ -56,7 +58,7 @@ function Get-AppWindow($process, $className) {
     $clock = [Diagnostics.Stopwatch]::StartNew()
     do {
         if ($process.HasExited) { throw "$className ended during startup ($($process.ExitCode))." }
-        $window = [InstallerWindows]::FindWindow($className, $null)
+        $window = [InstallerWindows]::FindWindowByClass($className)
         [uint32]$windowPid = 0
         if ($window -ne [IntPtr]::Zero) { [void][InstallerWindows]::GetWindowThreadProcessId($window, [ref]$windowPid) }
         if ($windowPid -eq $process.Id) { return $window }
