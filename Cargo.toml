@@ -1,7 +1,13 @@
+# Modified for FalseLight. See NOTICE for upstream attribution.
 [package]
-name = "ada"
+name = "falselight"
 version = "0.2.0"
 edition = "2021"
+license = "Apache-2.0"
+
+[[bin]]
+name = "FalseLight"
+path = "src/main.rs"
 
 [workspace]
 members = ["crates/ada-core"]

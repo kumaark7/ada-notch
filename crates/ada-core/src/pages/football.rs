@@ -1,3 +1,4 @@
+// Modified for FalseLight. See NOTICE for upstream attribution.
 //! Follows one football team: live score, next match and last result, drawn
 //! like a match header with the two team crests.
 //!
@@ -9,7 +10,7 @@
 //! match is over). Network errors keep the last good data. Goals, kick-off and
 //! full time raise a peek; the collapsed notch shows a live activity while a
 //! match is on. Crests (ESPN logos) are downloaded by the worker once and
-//! cached under the local Ada data folder (`football`). The worker stops when
+//! cached under the local FalseLight data folder (`football`). The worker stops when
 //! the page is dropped.
 
 use std::collections::hash_map::DefaultHasher;
@@ -19,7 +20,6 @@ use std::hash::{Hash, Hasher};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::Arc;
-use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::Value;
@@ -737,13 +737,13 @@ impl Tracker {
             if self.is_closed() {
                 return;
             }
-            thread::sleep(Duration::from_secs(1));
+            if worker::wait(Duration::from_secs(1)) { return; }
         }
     }
 
     fn run(mut self, tx: Sender<Result<Snapshot, String>>, waker: Waker) {
         let mut last_msg: Option<Result<Snapshot, String>> = None;
-        while !self.is_closed() {
+        while !self.is_closed() && !worker::stopping() {
             let now = unix_now();
             let mut events = self.events();
             let mut live_base = tracked(&events, now).cloned();
@@ -874,7 +874,7 @@ pub struct FootballPage {
     keep_open: bool,
 }
 
-/// Development aid (`ADA_FOOTBALL_DEMO=1`): a fake live match plus a next and
+/// Development aid (`FALSELIGHT_FOOTBALL_DEMO=1`): a fake live match plus a next and
 /// a last match, with real crests, and a goal peek.
 fn run_demo(tx: Sender<Result<Snapshot, String>>, waker: Waker) {
     let side = |id: &str, abbr: &str, name: &str, score| Side {
@@ -961,7 +961,7 @@ impl FootballPage {
             loaded: false,
             crests: Crests::default(),
         };
-        if std::env::var_os("ADA_FOOTBALL_DEMO").is_some() {
+        if std::env::var_os("FALSELIGHT_FOOTBALL_DEMO").is_some() {
             worker::spawn("football-demo", move || run_demo(tx, waker));
         } else {
             worker::spawn("football", move || tracker.run(tx, waker));

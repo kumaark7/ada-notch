@@ -1,3 +1,4 @@
+// Modified for FalseLight. See NOTICE for upstream attribution.
 //! Minimal single-line text input shared by pages (todo, calendar).
 //!
 //! The page owns a `TextField`, forwards `on_char` / `on_key` to it while it is
@@ -78,7 +79,8 @@ impl TextField {
         }
         if ch == '\u{3}' {
             if !self.text.is_empty() {
-                crate::clipboard::set_text(&self.text);
+                let owner = unsafe { windows::Win32::UI::Input::KeyboardAndMouse::GetFocus() };
+                crate::clipboard::set_text(owner, &self.text);
             }
             return false;
         }
@@ -87,7 +89,7 @@ impl TextField {
             if remaining == 0 {
                 return false;
             }
-            let Some(raw) = crate::clipboard::get_text() else {
+            let Some(raw) = crate::clipboard::get_text(20_000, false) else {
                 return false;
             };
             let first_line = raw.split(['\r', '\n']).next().unwrap_or("");

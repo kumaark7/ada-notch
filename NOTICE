@@ -39,3 +39,5 @@ Third-Party Notices, Assets, and Data Sources
    - antoniopotenza19/NotchLite (https://github.com/antoniopotenza19/NotchLite):
      hide from screen capture, notch monitor choice, safe settings
      writes, desktop clock, Ctrl+Tab page switching.
+
+FalseLight is a modified distribution of Ada Notch. FalseLight contributors changed product packaging and identity, profile isolation and privacy, network limits, and process shutdown.

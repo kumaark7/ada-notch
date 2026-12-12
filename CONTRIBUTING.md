@@ -1,6 +1,7 @@
-# Contributing to Ada
+<!-- Modified for FalseLight. See NOTICE for upstream attribution. -->
+# Contributing to FalseLight
 
-Thanks for your interest in contributing to Ada! This document covers how the codebase is structured, the rules that keep Ada tiny and responsive, and how to submit changes.
+Thanks for your interest in contributing to FalseLight! This document covers how the codebase is structured, the rules that keep FalseLight tiny and responsive, and how to submit changes.
 
 ## Getting Started
 
@@ -49,7 +50,7 @@ impl Page for ExamplePage {
     fn draw(&mut self, ctx: &mut DrawCtx, area: Rect) {
         ctx.fill_rect(area, 10.0, theme::CARD);
         ctx.text(
-            "Hello from Ada",
+            "Hello from FalseLight",
             area,
             TextStyle::new(13.0, Weight::Medium, theme::TEXT).align(Align::Center),
         );
@@ -60,7 +61,7 @@ impl Page for ExamplePage {
 Optional `Page` hooks you can override as needed:
 
 - `poll(&mut self) -> bool` — Drain results from background workers; return `true` to request a redraw.
-- `tick(&mut self) -> bool` — Called once per second while Ada is running.
+- `tick(&mut self) -> bool` — Called once per second while FalseLight is running.
 - `on_mouse`, `on_char`, `on_key`, `editing`, `on_focus_lost` — Pointer and keyboard input inside `area`.
 - `accepts_files`, `on_drop_files` — Handle files dragged onto the notch.
 - `activity`, `draw_activity`, `activity_animating` — Show a live widget in the collapsed notch (such as media bars or a running timer).
@@ -87,7 +88,7 @@ Every entry in `FEATURES` automatically gets an on/off toggle in the **Settings*
 - **Never block the UI thread.** Network requests, slow file I/O, and blocking WinRT calls must run on a worker thread spawned with `worker::spawn`. Send results back over an `std::sync::mpsc` channel owned by the page, call `waker.wake()`, and drain the receiver in `Page::poll`:
   ```rust
   let (tx, rx) = mpsc::channel();
-  worker::spawn("ada-example", move || {
+  worker::spawn("example", move || {
       let result = fetch_something();
       let _ = tx.send(result);
       waker.wake();
@@ -95,7 +96,7 @@ Every entry in `FEATURES` automatically gets an on/off toggle in the **Settings*
   ```
 - **Draw only through `DrawCtx`.** Page modules must not touch Direct2D, Direct3D, or DirectComposition COM interfaces directly. Keep all rendering inside the `area: Rect` passed to `Page::draw` using `gfx::DrawCtx`.
 - **Use colors and geometry from `theme.rs`.** Pick colors from `crate::theme` (`TEXT`, `TEXT_DIM`, `TEXT_FAINT`, `CARD`, `CARD_HOVER`, `BORDER`, `ACCENT`, `WARN`, `DANGER`, `BLUE`) so pages stay visually consistent.
-- **Persist data via `store.rs`.** Use `crate::store` for plain-text settings/lists under `%APPDATA%\Ada` or caches under `%LOCALAPPDATA%\Ada`.
+- **Persist data via `store.rs`.** Use `crate::store` for plain-text settings/lists under `%APPDATA%\FalseLight` or caches under `%LOCALAPPDATA%\FalseLight`.
 - **English UI strings.** All user-facing titles, labels, and status messages in the UI should be written in concise English.
 - **Zero warnings & formatted code.** Run `cargo fmt` and ensure `cargo build` emits no warnings. Avoid adding external crates unless truly necessary — keeping the binary ~700 KB and dependency-light is a core goal.
 - **Small, focused PRs.** Keep each pull request scoped to one feature or fix rather than bundling unrelated changes.
@@ -118,4 +119,4 @@ For maintainers publishing a new version:
    git tag v0.2.0
    git push origin v0.2.0
    ```
-3. GitHub Actions automatically builds `ada.exe` and the `Ada-Setup-X.Y.Z.exe` Inno Setup installer and publishes the GitHub Release.
+3. GitHub Actions automatically builds `FalseLight.exe` and the `FalseLight-Setup-X.Y.Z.exe` Inno Setup installer and publishes the GitHub Release.

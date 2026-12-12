@@ -1,11 +1,12 @@
-/* Fetches the latest GitHub release assets, version, and star count for Ada. */
+// Modified for FalseLight. See NOTICE for upstream attribution.
+/* Fetches the latest GitHub release assets, version, and star count for FalseLight. */
 (() => {
   "use strict";
 
-  const REPO_URL = "https://api.github.com/repos/Yemresalcan/ada-notch";
+  const REPO_URL = "https://api.github.com/repos/kumaark7/ada-notch";
   const RELEASE_URL = `${REPO_URL}/releases/latest`;
-  const RELEASE_CACHE_KEY = "ada-release-latest-v1";
-  const REPO_CACHE_KEY = "ada-repo-meta-v1";
+  const RELEASE_CACHE_KEY = "falselight-release-latest-v1";
+  const REPO_CACHE_KEY = "falselight-repo-meta-v1";
   const CACHE_TTL_MS = 10 * 60 * 1000;
 
   const readCache = (key) => {
@@ -61,16 +62,16 @@
     const rawTag = typeof release.tag_name === "string" ? release.tag_name.trim() : "";
     const version = rawTag.replace(/^v/i, "");
     if (version) {
-      window.ADA_VERSION = version;
-      window.adaI18n?.apply(window.adaI18n.current());
+      window.FALSELIGHT_VERSION = version;
+      window.falseLightI18n?.apply(window.falseLightI18n.current());
       document.querySelectorAll("[data-version]").forEach((el) => {
         el.textContent = version;
       });
     }
 
     const assets = Array.isArray(release.assets) ? release.assets : [];
-    const setup = assets.find((a) => a && typeof a.name === "string" && /^Ada-Setup-.*\.exe$/.test(a.name));
-    const portable = assets.find((a) => a && a.name === "ada.exe");
+    const setup = assets.find((a) => a && typeof a.name === "string" && /^FalseLight-Setup-.*\.exe$/.test(a.name));
+    const portable = assets.find((a) => a && a.name === "FalseLight-Portable.zip");
     const sha = assets.find((a) => a && a.name === "SHA256SUMS.txt");
 
     if (setup?.browser_download_url) {
@@ -118,7 +119,7 @@
     ]);
     const failed = results.find((r) => r.status === "rejected");
     if (failed) {
-      console.debug("Ada release metadata fallback:", failed.reason);
+      console.debug("FalseLight release metadata fallback:", failed.reason);
     }
   };
 

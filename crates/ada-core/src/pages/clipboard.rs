@@ -1,3 +1,4 @@
+// Modified for FalseLight. See NOTICE for upstream attribution.
 //! Clipboard history page: tracks recent copied text (skipping excluded
 //! password-manager entries), persisted in `clipboard.txt`.
 
@@ -96,9 +97,9 @@ pub struct ClipboardPage {
 
 impl ClipboardPage {
     pub fn new(_waker: Waker) -> Self {
-        let mut items: Vec<String> = store::read_lines(FILE)
-            .into_iter()
-            .map(|line| unescape_line(&line))
+        let mut items: Vec<String> = store::read_local_text(FILE).unwrap_or_default()
+            .lines()
+            .map(unescape_line)
             .filter(|text| !text.trim().is_empty() && text.chars().count() <= MAX_CHARS)
             .collect();
         items.truncate(MAX_ITEMS);
@@ -114,7 +115,7 @@ impl ClipboardPage {
 
     fn save(&self) {
         let lines: Vec<String> = self.items.iter().map(|s| escape_line(s)).collect();
-        let _ = store::write_lines(FILE, &lines);
+        let _ = store::write_local_text(FILE, &lines.join("\n"));
     }
 
     fn max_scroll(&self) -> f32 {
@@ -173,7 +174,7 @@ impl ClipboardPage {
         self.save();
     }
 
-    fn press(&mut self, p: Point, area: Rect) -> bool {
+    fn press(&mut self, p: Point, area: Rect, host: &Host) -> bool {
         match self.hit(p, area) {
             Some(Hit::Delete(i)) => {
                 self.remove(i);
@@ -184,7 +185,7 @@ impl ClipboardPage {
                 let Some(text) = self.items.get(i).cloned() else {
                     return false;
                 };
-                if crate::clipboard::set_text(&text) {
+                if crate::clipboard::set_text(host.hwnd, &text) {
                     // Skip the sequence bump caused by writing to the clipboard ourselves.
                     self.last_seq = crate::clipboard::sequence();
                     self.copied = Some((i, Instant::now() + COPIED_DURATION));
@@ -211,11 +212,9 @@ impl Page for ClipboardPage {
         let seq = crate::clipboard::sequence();
         if seq != self.last_seq {
             self.last_seq = seq;
-            if !crate::clipboard::excluded_from_history() {
-                if let Some(text) = crate::clipboard::get_text() {
-                    if !text.trim().is_empty() && text.chars().count() <= MAX_CHARS && self.push_item(text) {
-                        redraw = true;
-                    }
+            if let Some(text) = crate::clipboard::get_text(MAX_CHARS * 2, true) {
+                if !text.trim().is_empty() && text.chars().count() <= MAX_CHARS && self.push_item(text) {
+                    redraw = true;
                 }
             }
         }
@@ -290,7 +289,7 @@ impl Page for ClipboardPage {
         ctx.pop_clip();
     }
 
-    fn on_mouse(&mut self, ev: Mouse, area: Rect, _host: &mut Host) -> bool {
+    fn on_mouse(&mut self, ev: Mouse, area: Rect, host: &mut Host) -> bool {
         self.view_h = area.h;
         match ev {
             Mouse::Move(p) => {
@@ -300,7 +299,7 @@ impl Page for ClipboardPage {
                 changed
             }
             Mouse::Leave => self.hover.take().is_some(),
-            Mouse::Down(p) | Mouse::DoubleClick(p) => self.press(p, area),
+            Mouse::Down(p) | Mouse::DoubleClick(p) => self.press(p, area, host),
             Mouse::Wheel(p, delta) => {
                 if !area.contains(p) {
                     return false;

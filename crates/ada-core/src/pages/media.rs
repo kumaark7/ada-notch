@@ -1,3 +1,4 @@
+// Modified for FalseLight. See NOTICE for upstream attribution.
 //! Now playing (Windows media transport controls) and synced lyrics (LRCLIB).
 //!
 //! A worker thread talks to the system media session: it subscribes to the
@@ -13,7 +14,6 @@ use std::hash::{Hash, Hasher};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
-use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::Value;
@@ -223,10 +223,10 @@ fn run_worker(cmd_rx: Receiver<Cmd>, cmd_tx: Sender<Cmd>, out: Sender<Msg>, shar
         if shared.closed.load(Ordering::Relaxed) {
             return;
         }
-        match Manager::RequestAsync().and_then(|op| op.get()) {
+        match Manager::RequestAsync().and_then(worker::wait_for) {
             Ok(m) => break m,
             Err(_) => {
-                thread::sleep(Duration::from_secs(5));
+                if worker::wait(Duration::from_secs(5)) { return; }
             }
         }
     };
@@ -284,17 +284,17 @@ fn run_control(manager: &Manager, cmd: Cmd) {
     match cmd {
         Cmd::Toggle => {
             if let Ok(op) = session.TryTogglePlayPauseAsync() {
-                let _ = op.get();
+                let _ = worker::wait_for(op);
             }
         }
         Cmd::Next => {
             if let Ok(op) = session.TrySkipNextAsync() {
-                let _ = op.get();
+                let _ = worker::wait_for(op);
             }
         }
         Cmd::Prev => {
             if let Ok(op) = session.TrySkipPreviousAsync() {
-                let _ = op.get();
+                let _ = worker::wait_for(op);
             }
         }
         Cmd::Refresh => {}
@@ -313,7 +313,7 @@ fn refresh(state: &mut WorkerState, manager: &Manager, cmd_tx: &Sender<Cmd>, out
         return alive;
     };
 
-    let props = match session.TryGetMediaPropertiesAsync().and_then(|op| op.get()) {
+    let props = match session.TryGetMediaPropertiesAsync().and_then(worker::wait_for) {
         Ok(p) => p,
         // Transient failure: keep whatever the page shows.
         Err(_) => return true,
@@ -397,13 +397,13 @@ fn read_timeline(session: &Session, playing: bool) -> (f32, f32) {
 }
 
 fn read_thumbnail(props: &MediaProps) -> Option<Vec<u8>> {
-    let stream = props.Thumbnail().ok()?.OpenReadAsync().ok()?.get().ok()?;
+    let stream = worker::wait_for(props.Thumbnail().ok()?.OpenReadAsync().ok()?).ok()?;
     let size = u32::try_from(stream.Size().ok()?).ok()?;
     if size == 0 || size > MAX_THUMB_BYTES {
         return None;
     }
     let reader = DataReader::CreateDataReader(&stream).ok()?;
-    let loaded = reader.LoadAsync(size).ok()?.get().ok()?;
+    let loaded = worker::wait_load(reader.LoadAsync(size).ok()?, Instant::now() + Duration::from_secs(10)).ok()?;
     if loaded == 0 {
         return None;
     }
@@ -768,7 +768,7 @@ impl MediaPage {
         {
             let shared = shared.clone();
             worker::spawn("media-ticker", move || loop {
-                thread::sleep(FAST_TICK);
+                if worker::wait(FAST_TICK) { break; }
                 if shared.closed.load(Ordering::Relaxed) {
                     break;
                 }

@@ -1,7 +1,7 @@
+// Modified for FalseLight. See NOTICE for upstream attribution.
 //! Current weather and short-term hourly forecast for the IP-detected location.
 
 use std::sync::mpsc::{self, Receiver};
-use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::Value;
@@ -366,6 +366,7 @@ enum State {
 
 pub struct WeatherPage {
     rx: Receiver<Result<Weather, String>>,
+    _stop: mpsc::Sender<()>,
     state: State,
     offline: bool,
     alert: Option<Alert>,
@@ -376,6 +377,7 @@ pub struct WeatherPage {
 impl WeatherPage {
     pub fn new(waker: Waker) -> Self {
         let (tx, rx) = mpsc::channel();
+        let (stop, stopped) = mpsc::channel();
         worker::spawn("weather", move || {
             let mut location: Option<Location> = None;
             loop {
@@ -385,10 +387,13 @@ impl WeatherPage {
                     break;
                 }
                 waker.wake();
-                thread::sleep(if ok { REFRESH_INTERVAL } else { RETRY_INTERVAL });
+                let interval = if ok { REFRESH_INTERVAL } else { RETRY_INTERVAL };
+                if stopped.recv_timeout(interval) != Err(mpsc::RecvTimeoutError::Timeout) {
+                    break;
+                }
             }
         });
-        Self { rx, state: State::Locating, offline: false, alert: None, dismissed: Vec::new(), epoch: Instant::now() }
+        Self { rx, _stop: stop, state: State::Locating, offline: false, alert: None, dismissed: Vec::new(), epoch: Instant::now() }
     }
 
     fn update_alert(&mut self) -> bool {
@@ -1030,6 +1035,7 @@ mod tests {
         current.temp = 36.0;
         let mut page = WeatherPage {
             rx,
+            _stop: mpsc::channel().0,
             state: State::Ready(Weather {
                 city: String::new(), temp: 20.0, feels_like: 20.0, symbol: String::new(),
                 high: 20.0, low: 20.0, hourly: Vec::new(), fetched_at: Instant::now(),
@@ -1069,6 +1075,7 @@ mod tests {
         current.wind = 15.0;
         let mut page = WeatherPage {
             rx,
+            _stop: mpsc::channel().0,
             state: State::Ready(Weather {
                 city: String::new(), temp: 20.0, feels_like: 20.0, symbol: String::new(),
                 high: 20.0, low: 20.0, hourly: Vec::new(),
@@ -1095,6 +1102,7 @@ mod tests {
         current.wind = 15.0;
         let mut page = WeatherPage {
             rx,
+            _stop: mpsc::channel().0,
             state: State::Ready(Weather {
                 city: String::new(), temp: 20.0, feels_like: 20.0, symbol: String::new(),
                 high: 20.0, low: 20.0, hourly: Vec::new(), fetched_at: Instant::now(),
@@ -1193,6 +1201,7 @@ mod tests {
         let (_, rx) = mpsc::channel();
         let mut page = WeatherPage {
             rx,
+            _stop: mpsc::channel().0,
             state: State::Locating,
             offline: false,
             alert: None,

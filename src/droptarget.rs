@@ -1,3 +1,4 @@
+// Modified for FalseLight. See NOTICE for upstream attribution.
 //! OLE drop target for the notch window.
 //!
 //! `WM_DROPFILES` only reports the final drop; an `IDropTarget` registered
@@ -399,7 +400,7 @@ mod tests {
 
     #[test]
     fn shortcut_is_unique() {
-        let dir = std::env::temp_dir().join(format!("ada-url-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("falselight-url-test-{}", std::process::id()));
         let a = save_url_shortcut(&dir, "https://example.com/x", None).unwrap();
         let b = save_url_shortcut(&dir, "https://example.com/y", Some("Example")).unwrap();
         let c = save_url_shortcut(&dir, "https://example.com/z", None).unwrap();

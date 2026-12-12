@@ -1,3 +1,4 @@
+// Modified for FalseLight. See NOTICE for upstream attribution.
 //! Notifications page: mirrors Windows toast notifications into the notch.
 //!
 //! A worker thread asks `UserNotificationListener` for access, then watches
@@ -58,6 +59,7 @@ enum Msg {
 
 pub struct NotificationsPage {
     rx: Receiver<Msg>,
+    kick: Sender<Kick>,
     status: Status,
     /// Newest first.
     items: Vec<Item>,
@@ -93,9 +95,12 @@ fn relative(time: i64, now: i64) -> String {
 impl NotificationsPage {
     pub fn new(waker: Waker) -> Self {
         let (tx, rx) = channel();
-        worker::spawn("notifications", move || watch(tx, waker));
+        let (kick, events) = channel();
+        let notify = kick.clone();
+        worker::spawn("notifications", move || watch(tx, waker, notify, events));
         Self {
             rx,
+            kick,
             status: Status::Checking,
             items: Vec::new(),
             scroll: 0.0,
@@ -284,13 +289,21 @@ impl Drop for EventGuard<'_> {
     }
 }
 
+enum Kick { Changed, Stop }
+
+impl Drop for NotificationsPage {
+    fn drop(&mut self) {
+        let _ = self.kick.send(Kick::Stop);
+    }
+}
+
 /// Worker body: request access, then forward new toasts until the page is dropped.
-fn watch(tx: Sender<Msg>, waker: Waker) {
+fn watch(tx: Sender<Msg>, waker: Waker, kick_tx: Sender<Kick>, kick_rx: Receiver<Kick>) {
     let listener = match UserNotificationListener::Current() {
         Ok(l) => l,
         Err(_) => return report(&tx, waker, Status::Unsupported),
     };
-    let access = listener.RequestAccessAsync().and_then(|op| op.get());
+    let access = listener.RequestAccessAsync().and_then(worker::wait_for);
     match access {
         Ok(UserNotificationListenerAccessStatus::Allowed) => {}
         Ok(UserNotificationListenerAccessStatus::Denied) => return report(&tx, waker, Status::Denied),
@@ -299,10 +312,9 @@ fn watch(tx: Sender<Msg>, waker: Waker) {
     }
 
     // Try the change event; it often fails for unpackaged apps, then we poll.
-    let (kick_tx, kick_rx) = channel::<()>();
     let event_token = {
         let handler = windows::Foundation::TypedEventHandler::<UserNotificationListener, windows::UI::Notifications::UserNotificationChangedEventArgs>::new(move |_, _| {
-            let _ = kick_tx.send(());
+            let _ = kick_tx.send(Kick::Changed);
             Ok(())
         });
         listener.NotificationChanged(&handler).ok()
@@ -332,10 +344,8 @@ fn watch(tx: Sender<Msg>, waker: Waker) {
 
     loop {
         match kick_rx.recv_timeout(wait) {
-            Ok(()) | Err(RecvTimeoutError::Timeout) => {}
-            // Cannot happen while `event_ok` keeps the sender alive in the handler; if the
-            // handler was dropped, fall back to plain sleeping.
-            Err(RecvTimeoutError::Disconnected) => std::thread::sleep(wait),
+            Ok(Kick::Changed) | Err(RecvTimeoutError::Timeout) => {}
+            Ok(Kick::Stop) | Err(RecvTimeoutError::Disconnected) => return,
         }
         // Stop when the page (receiver) is gone.
         if tx.send(Msg::Ping).is_err() {
@@ -375,7 +385,7 @@ fn watch(tx: Sender<Msg>, waker: Waker) {
 /// All current toasts as (id, parsed item). The item is `None` when the toast
 /// has no readable text. Returns `None` if the list itself cannot be read.
 fn scan(listener: &UserNotificationListener) -> Option<Vec<(u32, Option<Item>)>> {
-    let list = listener.GetNotificationsAsync(NotificationKinds::Toast).ok()?.get().ok()?;
+    let list = worker::wait_for(listener.GetNotificationsAsync(NotificationKinds::Toast).ok()?).ok()?;
     let mut out = Vec::new();
     for n in list {
         let Ok(id) = n.Id() else { continue };

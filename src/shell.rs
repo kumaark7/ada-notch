@@ -1,8 +1,10 @@
+// Modified for FalseLight. See NOTICE for upstream attribution.
 //! The notch window: geometry and animation, header, page navigation, input
 //! routing, file drops and the tray icon.
 
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
+use std::os::windows::ffi::OsStrExt;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Instant;
@@ -52,7 +54,7 @@ const BACKGROUNDS: &[(&str, &str, f32)] = &[("solid", "Solid", 1.0), ("transluce
 const BG_OPTIONS: &[(&str, &str)] = &[("solid", "Solid"), ("translucent", "Translucent"), ("glass", "Glass")];
 const BG_KEY: &str = "background";
 const BG_DEFAULT: &str = "translucent";
-const ADA_CHOICES: &[pages::Choice] =
+const FALSELIGHT_CHOICES: &[pages::Choice] =
     &[pages::Choice { label: "Background", key: BG_KEY, options: BG_OPTIONS, default: BG_DEFAULT }];
 const SETTINGS_FILE: &str = "settings.txt";
 /// Ctrl+Tab / Ctrl+Shift+Tab page switching, registered only while the cursor is on the notch.
@@ -88,16 +90,15 @@ const CHIP_MOVE_W: f32 = 22.0;
 /// Card content inset from the card edge.
 const CARD_PAD_X: f32 = 10.0;
 const CARD_PAD_Y: f32 = 6.0;
-/// Ada-specific switches listed after the features on the Settings page.
-const ADA_FLAGS: &[pages::Flag] = &[
+/// FalseLight-specific switches listed after the features on the Settings page.
+const FALSELIGHT_FLAGS: &[pages::Flag] = &[
     pages::Flag { label: "Mascot", key: "mascot", default_on: true },
     pages::Flag { label: "Minimal notch", key: "minimal", default_on: false },
     pages::Flag { label: "Desktop clock", key: "desktopclock", default_on: false },
     pages::Flag { label: "Hide from screen sharing", key: "nocapture", default_on: true },
-    pages::Flag { label: "Check for updates", key: "updates", default_on: true },
 ];
 const RUN_KEY: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
-const RUN_VALUE: PCWSTR = w!("Ada");
+const RUN_VALUE: PCWSTR = w!("FalseLight");
 
 static TASKBAR_CREATED: AtomicU32 = AtomicU32::new(0);
 
@@ -402,7 +403,7 @@ impl App {
         let first_load = self.pages.is_empty();
         self.mascot_enabled = settings.get("mascot").map_or(true, |v| v != "0");
         self.minimal = settings.get("minimal").is_some_and(|v| v == "1");
-        self.updates_enabled = settings.get("updates").map_or(true, |v| v != "0");
+        self.updates_enabled = crate::update::CHECKS_ENABLED && settings.get("updates").map_or(true, |v| v != "0");
         let bg = settings.get(BG_KEY).map(String::as_str);
         self.background_chosen = bg.is_some();
         self.background = BACKGROUNDS
@@ -430,17 +431,14 @@ impl App {
                 let _ = SetWindowDisplayAffinity(self.hwnd, WDA_NONE);
             }
         }
-        let disabled: Vec<String> = settings
-            .get(pages::DISABLED_KEY)
-            .map(|v| v.split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect())
-            .unwrap_or_default();
+        let disabled = pages::disabled_ids(settings.get(pages::DISABLED_KEY));
         if disabled != self.disabled || first_load {
             let current_id = self.page_ids.get(self.current).copied();
             self.disabled = disabled;
             let off = self.disabled.clone();
             let old: Vec<(&'static str, Box<dyn Page>)> = self.page_ids.drain(..).zip(self.pages.drain(..)).collect();
             let (mut ids, mut built): (Vec<_>, Vec<_>) =
-                pages::build(self.waker, pages::ALL_FEATURES, ADA_FLAGS, ADA_CHOICES, |id| !off.iter().any(|x| x == id), old)
+                pages::build(self.waker, pages::ALL_FEATURES, FALSELIGHT_FLAGS, FALSELIGHT_CHOICES, |id| !off.iter().any(|x| x == id), old)
                     .into_iter()
                     .unzip();
             if built.iter().any(|p| p.card_accent().is_some()) {
@@ -809,10 +807,15 @@ impl App {
         if (left, right, bottom) == self.last_region {
             return;
         }
-        self.last_region = (left, right, bottom);
         unsafe {
             let rgn = CreateRectRgn(left, 0, right, bottom);
-            SetWindowRgn(self.hwnd, rgn, true);
+            if !rgn.is_invalid() {
+                if SetWindowRgn(self.hwnd, rgn, true) != 0 {
+                    self.last_region = (left, right, bottom);
+                } else {
+                    let _ = windows::Win32::Graphics::Gdi::DeleteObject(rgn);
+                }
+            }
         }
     }
 
@@ -1410,7 +1413,7 @@ impl App {
             let Ok(menu) = CreatePopupMenu() else { return };
             let available = if self.updates_enabled { update::available() } else { None };
             if let Some(update) = &available {
-                let label = HSTRING::from(format!("Download Ada {}", update.version));
+                let label = HSTRING::from(format!("Download FalseLight {}", update.version));
                 let _ = AppendMenuW(menu, MF_STRING, MENU_UPDATE, &label);
                 let _ = SetMenuDefaultItem(menu, MENU_UPDATE as u32, 0);
                 let _ = AppendMenuW(menu, MF_SEPARATOR, 0, None);
@@ -1418,7 +1421,7 @@ impl App {
             let startup_flags = if startup_enabled() { MF_STRING | MF_CHECKED } else { MF_STRING };
             let _ = AppendMenuW(menu, startup_flags, MENU_STARTUP, w!("Start with Windows"));
             let mascot_flags = if self.mascot_enabled { MF_STRING | MF_CHECKED } else { MF_STRING };
-            let _ = AppendMenuW(menu, mascot_flags, MENU_MASCOT, w!("Ada Mascot"));
+            let _ = AppendMenuW(menu, mascot_flags, MENU_MASCOT, w!("FalseLight Mascot"));
             let minimal_flags = if self.minimal { MF_STRING | MF_CHECKED } else { MF_STRING };
             let _ = AppendMenuW(menu, minimal_flags, MENU_MINIMAL, w!("Minimal notch"));
             let monitors = monitors();
@@ -1479,7 +1482,7 @@ impl App {
                     self.set_setting("minimal", value);
                 }
                 MENU_EXIT => {
-                    let _ = DestroyWindow(self.hwnd);
+                    let _ = PostMessageW(self.hwnd, WM_CLOSE, WPARAM(0), LPARAM(0));
                 }
                 id if (MENU_BG_FIRST..MENU_BG_FIRST + BACKGROUNDS.len()).contains(&id) => {
                     self.set_setting(BG_KEY, BACKGROUNDS[id - MENU_BG_FIRST].0);
@@ -1672,17 +1675,28 @@ fn draw_battery(ctx: &mut DrawCtx, center: Point, battery: &Battery) {
     }
 }
 
+fn startup_command() -> std::io::Result<Vec<u16>> {
+    let exe = std::env::current_exe()?;
+    Ok(std::iter::once(b'"' as u16).chain(exe.as_os_str().encode_wide())
+        .chain([b'"' as u16, 0]).collect())
+}
+
 fn startup_enabled() -> bool {
-    unsafe { RegGetValueW(HKEY_CURRENT_USER, RUN_KEY, RUN_VALUE, RRF_RT_REG_SZ, None, None, None).is_ok() }
+    let Ok(expected) = startup_command() else { return false };
+    let mut actual = vec![0u16; expected.len()];
+    let mut size = (actual.len() * 2) as u32;
+    let read = unsafe {
+        RegGetValueW(HKEY_CURRENT_USER, RUN_KEY, RUN_VALUE, RRF_RT_REG_SZ, None,
+            Some(actual.as_mut_ptr().cast()), Some(&mut size))
+    };
+    read.is_ok() && size as usize == actual.len() * 2
+        && String::from_utf16_lossy(&actual).eq_ignore_ascii_case(&String::from_utf16_lossy(&expected))
 }
 
 fn set_startup(enable: bool) {
     unsafe {
-        // Legacy name.
-        let _ = RegDeleteKeyValueW(HKEY_CURRENT_USER, RUN_KEY, w!("YESDEV"));
         if enable {
-            let Ok(exe) = std::env::current_exe() else { return };
-            let value: Vec<u16> = format!("\"{}\"", exe.display()).encode_utf16().chain(Some(0)).collect();
+            let Ok(value) = startup_command() else { return };
             let _ = RegSetKeyValueW(
                 HKEY_CURRENT_USER,
                 RUN_KEY,
@@ -1697,15 +1711,15 @@ fn set_startup(enable: bool) {
     }
 }
 
-/// The Ada icon at the system's small-icon size, built from embedded PNGs so it
-/// also works in debug builds (release builds additionally embed `ada.ico`).
+/// The FalseLight icon at the system's small-icon size, built from embedded PNGs so it
+/// also works in debug builds (release builds additionally embed `falselight.ico`).
 fn app_icon() -> (HICON, bool) {
     unsafe {
         let size = GetSystemMetrics(SM_CXSMICON);
         let png: &[u8] = if size <= 16 {
-            include_bytes!("../assets/icon/ada_16.png")
+            include_bytes!("../assets/icon/falselight_16.png")
         } else {
-            include_bytes!("../assets/icon/ada_32.png")
+            include_bytes!("../assets/icon/falselight_32.png")
         };
         match CreateIconFromResourceEx(png, true, 0x0003_0000, size, size, LR_DEFAULTCOLOR) {
             Ok(icon) => (icon, true),
@@ -1726,7 +1740,7 @@ fn add_tray_icon(hwnd: HWND) {
             hIcon: icon,
             ..Default::default()
         };
-        for (dst, src) in nid.szTip.iter_mut().zip("Ada".encode_utf16()) {
+        for (dst, src) in nid.szTip.iter_mut().zip("FalseLight".encode_utf16()) {
             *dst = src;
         }
         let _ = Shell_NotifyIconW(NIM_ADD, &nid);
@@ -1770,6 +1784,11 @@ fn point_from_lparam(lparam: LPARAM, scale: f32) -> Point {
 }
 
 extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    // Closing can arrive while a modal tray menu is borrowing App.
+    if matches!(msg, WM_CLOSE | WM_DESTROY) {
+        unsafe { PostQuitMessage(0) };
+        return LRESULT(0);
+    }
     if matches!(msg, m if m != 0 && m == TASKBAR_CREATED.load(Ordering::Relaxed)) {
         add_tray_icon(hwnd);
         return LRESULT(0);
@@ -1826,13 +1845,6 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
                     app.set_expanded(app.expand.target < 0.5);
                 }
             }
-            WM_DESTROY => {
-                unsafe {
-                    let _ = RevokeDragDrop(hwnd);
-                }
-                remove_tray_icon(hwnd);
-                unsafe { PostQuitMessage(0) };
-            }
             _ => return None,
         }
         Some(LRESULT(0))
@@ -1843,9 +1855,9 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
     handled.unwrap_or_else(|| unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) })
 }
 
-/// Development aid: `ADA_OFFSET_X` shifts the notch horizontally (e.g. to run next to another instance).
+/// Development aid: `FALSELIGHT_OFFSET_X` shifts the notch horizontally (e.g. to run next to another instance).
 fn dev_offset_x() -> i32 {
-    std::env::var("ADA_OFFSET_X").ok().and_then(|v| v.parse().ok()).unwrap_or(0)
+    std::env::var("FALSELIGHT_OFFSET_X").ok().and_then(|v| v.parse().ok()).unwrap_or(0)
 }
 
 fn window_size(scale: f32) -> (i32, i32) {
@@ -1856,7 +1868,7 @@ pub fn run() -> Result<()> {
     unsafe {
         TASKBAR_CREATED.store(RegisterWindowMessageW(w!("TaskbarCreated")), Ordering::Relaxed);
         let instance = GetModuleHandleW(None)?;
-        let class = w!("AdaNotch");
+        let class = w!("FalseLightNotch");
         let wc = WNDCLASSEXW {
             cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
             style: CS_DBLCLKS,
@@ -1875,7 +1887,7 @@ pub fn run() -> Result<()> {
         let hwnd = CreateWindowExW(
             WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_ACCEPTFILES,
             class,
-            w!("Ada"),
+            w!("FalseLight"),
             WS_POPUP,
             (screen_w - px_w) / 2 + dev_offset_x(),
             0,
@@ -1887,7 +1899,13 @@ pub fn run() -> Result<()> {
             None,
         )?;
 
-        let (gfx_hwnd, gfx) = create_gfx(hwnd, px_w, px_h, scale)?;
+        let (gfx_hwnd, gfx) = match create_gfx(hwnd, px_w, px_h, scale) {
+            Ok(gfx) => gfx,
+            Err(err) => {
+                let _ = DestroyWindow(hwnd);
+                return Err(err);
+            }
+        };
         let _ = ShowWindow(gfx_hwnd, SW_SHOWNOACTIVATE);
         let waker = Waker::new(hwnd);
         let mut app = App {
@@ -1918,7 +1936,7 @@ pub fn run() -> Result<()> {
             mascot_last: Instant::now(),
             waker,
             minimal: false,
-            updates_enabled: true,
+            updates_enabled: false,
             update_countdown: 10,
             disabled: Vec::new(),
             activity: None,
@@ -1952,24 +1970,44 @@ pub fn run() -> Result<()> {
         let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
         SetTimer(hwnd, TIMER_TICK, 1000, None);
         SetTimer(hwnd, TIMER_MASCOT, 500, None);
-        // Development aid: `ADA_TEST_PEEK=1` shows a sample peek at startup.
-        if std::env::var_os("ADA_TEST_PEEK").is_some() {
+        // Development aid: `FALSELIGHT_TEST_PEEK=1` shows a sample peek at startup.
+        if std::env::var_os("FALSELIGHT_TEST_PEEK").is_some() {
             worker::peek(Peek {
                 icon: "\u{1F44B}".to_string(),
                 emoji: true,
                 accent: theme::BLUE,
                 title: "Merhaba!".to_string(),
-                body: "This is a sample peek from Ada".to_string(),
+                body: "This is a sample peek from FalseLight".to_string(),
                 seconds: 4.0,
             });
         }
 
         let mut msg = MSG::default();
-        while GetMessageW(&mut msg, None, 0, 0).as_bool() {
-            let _ = TranslateMessage(&msg);
-            DispatchMessageW(&msg);
+        let result = loop {
+            match GetMessageW(&mut msg, None, 0, 0).0 {
+                -1 => break Err(windows::core::Error::from_win32()),
+                0 => break Ok(()),
+                _ => {
+                    let _ = TranslateMessage(&msg);
+                    DispatchMessageW(&msg);
+                }
+            }
+        };
+        for timer in [TIMER_ANIM, TIMER_TICK, TIMER_COLLAPSE, TIMER_MASCOT, TIMER_PEEK] {
+            let _ = KillTimer(hwnd, timer);
         }
-        Ok(())
+        let _ = RevokeDragDrop(hwnd);
+        remove_tray_icon(hwnd);
+        let _ = ShowWindow(hwnd, SW_HIDE);
+        APP.with(|slot| {
+            if let Some(mut app) = slot.take() {
+                app.set_page_hotkeys(false);
+                drop(app);
+            }
+        });
+        worker::shutdown();
+        let _ = DestroyWindow(hwnd);
+        result
     }
 }
 

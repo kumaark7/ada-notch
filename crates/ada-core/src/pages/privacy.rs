@@ -1,3 +1,4 @@
+// Modified for FalseLight. See NOTICE for upstream attribution.
 //! Live camera and microphone usage from Windows' capability consent store.
 
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -173,7 +174,7 @@ fn watch(tx: &Sender<Option<Vec<Usage>>>, stop: &Receiver<()>, waker: Waker) -> 
             if stop.try_recv() != Err(mpsc::TryRecvError::Empty) {
                 return Ok(());
             }
-            let result = unsafe { WaitForSingleObject(event.0, 5000) };
+            let result = unsafe { WaitForSingleObject(event.0, 1000) };
             if result == WAIT_OBJECT_0 {
                 break;
             }

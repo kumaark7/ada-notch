@@ -1,36 +1,37 @@
-/* Live Ada notch for the landing page: hover to expand, pages, a welcome
+// Modified for FalseLight. See NOTICE for upstream attribution.
+/* Live FalseLight notch for the landing page: hover to expand, pages, a welcome
    peek, and the idle mascot ("Merhaba" -> eyes -> sleep and wave). */
 (() => {
   "use strict";
 
   const T = {
     tr: {
-      song: "Boğaz'da Akşam · Ada Radio",
+      song: "Boğaz'da Akşam · FalseLight Radio",
       pages: ["Müzik", "Odak", "Hava", "Sistem"],
-      artist: "Ada Radio",
+      artist: "FalseLight Radio",
       title: "Boğaz'da Akşam",
       focus: "Odak",
       pills: ["Başlat", "Sıfırla", "Geç"],
       session: "Oturum 1/4 · bugün 2 tamamlandı",
       cond: "Parçalı bulutlu · İstanbul",
       peekTitle: "Merhaba!",
-      peekBody: "Ada'ya hoş geldin — çentiğin üzerine gel",
-      peekBodyTouch: "Ada'ya hoş geldin — çentiğe dokun",
+      peekBody: "FalseLight'ya hoş geldin — çentiğin üzerine gel",
+      peekBodyTouch: "FalseLight'ya hoş geldin — çentiğe dokun",
       days: ["Paz", "Pzt", "Sal", "Çar", "Per", "Cum", "Cmt"],
       months: ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"],
     },
     en: {
-      song: "Evening on the Bosphorus · Ada Radio",
+      song: "Evening on the Bosphorus · FalseLight Radio",
       pages: ["Media", "Focus", "Weather", "System"],
-      artist: "Ada Radio",
+      artist: "FalseLight Radio",
       title: "Evening on the Bosphorus",
       focus: "Focus",
       pills: ["Start", "Reset", "Skip"],
       session: "Session 1 of 4 · 2 done today",
       cond: "Partly cloudy · Istanbul",
       peekTitle: "Merhaba!",
-      peekBody: "Welcome to Ada — hover the notch",
-      peekBodyTouch: "Welcome to Ada — tap the notch",
+      peekBody: "Welcome to FalseLight — hover the notch",
+      peekBodyTouch: "Welcome to FalseLight — tap the notch",
       days: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
       months: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
     },
@@ -50,54 +51,54 @@
 
   function markup() {
     const s = t();
-    return `<div class="ada-body">
-      <div class="ada-layer ada-collapsed">
-        <span class="ada-art"></span><span class="ada-song" data-k="song">${s.song}</span>
-        <span class="ada-bars"><i></i><i></i><i></i><i></i></span>
+    return `<div class="falselight-body">
+      <div class="falselight-layer falselight-collapsed">
+        <span class="falselight-art"></span><span class="falselight-song" data-k="song">${s.song}</span>
+        <span class="falselight-bars"><i></i><i></i><i></i><i></i></span>
       </div>
-      <div class="ada-layer ada-peek">
-        <div class="ada-bubble"><img src="assets/hand.png" alt=""></div>
+      <div class="falselight-layer falselight-peek">
+        <div class="falselight-bubble"><img src="assets/hand.png" alt=""></div>
         <div><b data-k="peekTitle">${s.peekTitle}</b><span data-k="${touch ? "peekBodyTouch" : "peekBody"}">${touch ? s.peekBodyTouch : s.peekBody}</span></div>
       </div>
-      <div class="ada-layer ada-panel">
-        <div class="ada-head">
-          <span class="ada-title"></span>
-          <svg class="ada-ring" viewBox="0 0 18 18"><circle cx="9" cy="9" r="6.5" fill="none" stroke="#34db5c" stroke-width="2"/></svg>
-          <span class="ada-date"></span><span class="ada-clock"></span>
+      <div class="falselight-layer falselight-panel">
+        <div class="falselight-head">
+          <span class="falselight-title"></span>
+          <svg class="falselight-ring" viewBox="0 0 18 18"><circle cx="9" cy="9" r="6.5" fill="none" stroke="#34db5c" stroke-width="2"/></svg>
+          <span class="falselight-date"></span><span class="falselight-clock"></span>
         </div>
-        <button class="ada-arrow ada-prev" aria-label="Previous">‹</button>
-        <button class="ada-arrow ada-next" aria-label="Next">›</button>
-        <div class="ada-viewport"><div class="ada-track">
-          <div class="ada-page pg-media">
+        <button class="falselight-arrow falselight-prev" aria-label="Previous">‹</button>
+        <button class="falselight-arrow falselight-next" aria-label="Next">›</button>
+        <div class="falselight-viewport"><div class="falselight-track">
+          <div class="falselight-page pg-media">
             <div class="cover"></div>
             <div class="info"><b data-k="title">${s.title}</b><span class="artist">${s.artist}</span>
               <div class="bar"><i></i></div>
               <div class="ctrls"><span>⏮</span><span>⏸</span><span>⏭</span></div></div>
           </div>
-          <div class="ada-page pg-ring">
+          <div class="falselight-page pg-ring">
             <div class="big">${ring(30, "#34db5c", 1)}<b class="focus-time">25:00</b></div>
             <div><div class="pills">${s.pills.map((p) => `<span>${p}</span>`).join("")}</div>
               <div class="note" data-k="session">${s.session}</div></div>
           </div>
-          <div class="ada-page pg-weather">
+          <div class="falselight-page pg-weather">
             <div><div class="now"><span class="emoji">⛅</span><span class="temp">18°</span></div>
               <div class="cond" data-k="cond">${s.cond}</div></div>
             <div class="hours">${[["19", "⛅", 17], ["20", "☁️", 16], ["21", "🌧️", 15], ["22", "🌧️", 15], ["23", "☁️", 14]]
               .map(([h, e, d]) => `<div><span>${h}</span>${e}<br>${d}°</div>`).join("")}</div>
           </div>
-          <div class="ada-page pg-system">
+          <div class="falselight-page pg-system">
             <div class="gauge">${ring(23, "#34db5c", 0.3)}<b class="cpu">30%</b></div>
             <div class="gauge">${ring(23, "#4d9dff", 0.6)}<b class="ram">60%</b></div>
             <div class="spark"><svg viewBox="0 0 100 40" preserveAspectRatio="none"><polyline fill="none" stroke="#34db5c" stroke-width="1.6" points=""/></svg></div>
           </div>
         </div></div>
-        <div class="ada-dots">${s.pages.map((_, i) => `<button aria-label="${i + 1}"></button>`).join("")}</div>
+        <div class="falselight-dots">${s.pages.map((_, i) => `<button aria-label="${i + 1}"></button>`).join("")}</div>
       </div>
-      <div class="ada-layer ada-mascot">
-        <div class="ada-glow"></div>
-        <div class="ada-hello">Merhaba</div>
-        <div class="ada-eyes"><span class="ada-eye"></span><span class="ada-eye"></span></div>
-        <div class="ada-hand"></div>
+      <div class="falselight-layer falselight-mascot">
+        <div class="falselight-glow"></div>
+        <div class="falselight-hello">Merhaba</div>
+        <div class="falselight-eyes"><span class="falselight-eye"></span><span class="falselight-eye"></span></div>
+        <div class="falselight-hand"></div>
       </div>
     </div>`;
   }
@@ -111,7 +112,7 @@
   function create(root, demo) {
     root.innerHTML = markup();
     const q = (s) => root.querySelector(s);
-    const body = q(".ada-body");
+    const body = q(".falselight-body");
     let page = 0;
     let timers = [];
     const later = (ms, fn) => timers.push(setTimeout(fn, ms));
@@ -127,25 +128,25 @@
       const s = t();
       root.querySelectorAll("[data-k]").forEach((el) => { el.textContent = s[el.dataset.k]; });
       root.querySelectorAll(".pills span").forEach((el, i) => { el.textContent = s.pills[i]; });
-      q(".ada-title").textContent = s.pages[page];
+      q(".falselight-title").textContent = s.pages[page];
     };
     const tickClock = () => {
       const d = new Date();
       const s = t();
-      q(".ada-clock").textContent = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-      q(".ada-date").textContent = `${s.days[d.getDay()]} ${d.getDate()} ${s.months[d.getMonth()]} ${d.getFullYear()}`;
+      q(".falselight-clock").textContent = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+      q(".falselight-date").textContent = `${s.days[d.getDay()]} ${d.getDate()} ${s.months[d.getMonth()]} ${d.getFullYear()}`;
     };
 
     // ---- pages ----
     const goTo = (i) => {
       page = (i + 4) % 4;
-      q(".ada-track").style.transform = `translateX(${-100 * page}%)`;
-      root.querySelectorAll(".ada-dots button").forEach((b, k) => b.classList.toggle("on", k === page));
-      q(".ada-title").textContent = t().pages[page];
+      q(".falselight-track").style.transform = `translateX(${-100 * page}%)`;
+      root.querySelectorAll(".falselight-dots button").forEach((b, k) => b.classList.toggle("on", k === page));
+      q(".falselight-title").textContent = t().pages[page];
     };
-    q(".ada-prev").addEventListener("click", () => goTo(page - 1));
-    q(".ada-next").addEventListener("click", () => goTo(page + 1));
-    root.querySelectorAll(".ada-dots button").forEach((b, k) => b.addEventListener("click", () => goTo(k)));
+    q(".falselight-prev").addEventListener("click", () => goTo(page - 1));
+    q(".falselight-next").addEventListener("click", () => goTo(page + 1));
+    root.querySelectorAll(".falselight-dots button").forEach((b, k) => b.addEventListener("click", () => goTo(k)));
 
     // Animated page contents.
     let focusLeft = 25 * 60;
@@ -242,9 +243,9 @@
   }
 
   const start = () => {
-    const main = document.getElementById("ada");
+    const main = document.getElementById("falselight");
     if (main) create(main, false);
-    const demo = document.getElementById("ada-demo");
+    const demo = document.getElementById("falselight-demo");
     if (demo) create(demo, true);
   };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);

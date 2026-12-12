@@ -1,45 +1,57 @@
-//! Plain-text persistence under %APPDATA%\<app> (settings and lists) and
-//! %LOCALAPPDATA%\<app> (caches and the file shelf). `<app>` is "Ada" unless
-//! the application calls [`init`].
+// Modified for FalseLight. See NOTICE for upstream attribution.
+//! Plain-text persistence under the FalseLight roaming and local profile roots.
 
 use std::collections::BTreeMap;
 use std::fs;
 use std::io;
-use std::path::PathBuf;
+use std::io::Write;
+use std::os::windows::fs::MetadataExt;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::OnceLock;
 
-const DEFAULT_APP_NAME: &str = "Ada";
-
-static APP_NAME: OnceLock<&'static str> = OnceLock::new();
+static PROFILE: OnceLock<(PathBuf, PathBuf)> = OnceLock::new();
+static WRITE_ID: AtomicU64 = AtomicU64::new(0);
 
 #[cfg(test)]
 thread_local! {
     static TEST_DATA_DIR: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
 }
 
-/// Sets the application folder name used under %APPDATA% / %LOCALAPPDATA%.
-/// Call once at startup, before any other `store` function; later calls are
-/// ignored. Defaults to "Ada" when never called.
-pub fn init(app_name: &'static str) {
-    let _ = APP_NAME.set(app_name);
-}
-
-fn app_name() -> &'static str {
-    APP_NAME.get().copied().unwrap_or(DEFAULT_APP_NAME)
-}
-
-fn dir_from_env(var: &str) -> PathBuf {
-    let base = std::env::var_os(var).map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
-    let dir = base.join(app_name());
-    // One-time migration from Ada's old app name (only relevant to Ada itself).
-    if !dir.exists() && app_name() == DEFAULT_APP_NAME {
-        let old = base.join("YESDEV");
-        if old.exists() {
-            let _ = fs::rename(&old, &dir);
-        }
+/// Resolve both product-owned roots before constructing any pages.
+pub fn init() -> io::Result<()> {
+    if PROFILE.get().is_none() {
+        let roots = (dir_from_env("APPDATA")?, dir_from_env("LOCALAPPDATA")?);
+        let _ = PROFILE.set(roots);
     }
-    let _ = fs::create_dir_all(&dir);
-    dir
+    Ok(())
+}
+
+fn dir_from_env(var: &str) -> io::Result<PathBuf> {
+    let base = std::env::var_os(var)
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::NotFound,
+                format!("{var} has no absolute path"),
+            )
+        })?;
+    let dir = base.join("FalseLight");
+    fs::create_dir_all(&dir)?;
+    reject_reparse(&dir)?;
+    Ok(dir)
+}
+
+fn reject_reparse(path: &Path) -> io::Result<()> {
+    const REPARSE_POINT: u32 = 0x400;
+    if fs::symlink_metadata(path)?.file_attributes() & REPARSE_POINT != 0 {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "FalseLight profile path is a reparse point",
+        ));
+    }
+    Ok(())
 }
 
 /// Roaming data: settings, todo list, calendar events.
@@ -48,31 +60,71 @@ pub fn data_dir() -> PathBuf {
     if let Some(dir) = TEST_DATA_DIR.with(|dir| dir.borrow().clone()) {
         return dir;
     }
-    dir_from_env("APPDATA")
+    PROFILE
+        .get()
+        .expect("initialized FalseLight profile")
+        .0
+        .clone()
 }
 
 /// Machine-local data: caches and the shelf folder.
 pub fn local_dir() -> PathBuf {
-    dir_from_env("LOCALAPPDATA")
+    PROFILE
+        .get()
+        .expect("initialized FalseLight profile")
+        .1
+        .clone()
 }
 
 pub fn read_text(name: &str) -> Option<String> {
-    fs::read_to_string(data_dir().join(name)).ok()
+    read_from(&data_dir(), name).ok()
+}
+
+pub fn read_local_text(name: &str) -> Option<String> {
+    read_from(&local_dir(), name).ok()
+}
+
+fn read_from(dir: &Path, name: &str) -> io::Result<String> {
+    let path = dir.join(name);
+    reject_reparse(dir)?;
+    reject_reparse(&path)?;
+    fs::read_to_string(path)
 }
 
 /// Writes through a temporary file so a crash never leaves a half-written file.
 pub fn write_text(name: &str, contents: &str) -> io::Result<()> {
-    let path = data_dir().join(name);
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)?;
+    write_to(&data_dir(), name, contents)
+}
+
+pub fn write_local_text(name: &str, contents: &str) -> io::Result<()> {
+    write_to(&local_dir(), name, contents)
+}
+
+fn write_to(dir: &Path, name: &str, contents: &str) -> io::Result<()> {
+    let path = dir.join(name);
+    reject_reparse(dir)?;
+    match reject_reparse(&path) {
+        Ok(()) => {}
+        Err(err) if err.kind() == io::ErrorKind::NotFound => {}
+        Err(err) => return Err(err),
     }
-    let tmp = path.with_extension("tmp");
-    fs::write(&tmp, contents)?;
-    if let Err(err) = fs::rename(&tmp, &path) {
+    let id = WRITE_ID.fetch_add(1, Ordering::Relaxed);
+    let tmp = dir.join(format!(".falselight-{}-{id}.tmp", std::process::id()));
+    let file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&tmp)?;
+    let result = (|| {
+        let mut file = file;
+        file.write_all(contents.as_bytes())?;
+        file.sync_all()?;
+        drop(file);
+        fs::rename(&tmp, &path)
+    })();
+    if result.is_err() {
         let _ = fs::remove_file(&tmp);
-        return Err(err);
     }
-    Ok(())
+    result
 }
 
 /// Reads `key=value` lines; blank lines and lines starting with `#` are ignored.
@@ -82,12 +134,13 @@ pub fn read_kv(name: &str) -> BTreeMap<String, String> {
 
 /// Reads `key=value` lines, treating only a missing file as empty.
 pub fn try_read_kv(name: &str) -> io::Result<BTreeMap<String, String>> {
-    let contents = match fs::read_to_string(data_dir().join(name)) {
+    let contents = match read_from(&data_dir(), name) {
         Ok(contents) => contents,
         Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(BTreeMap::new()),
         Err(err) => return Err(err),
     };
-    Ok(contents.lines()
+    Ok(contents
+        .lines()
         .filter(|l| !l.trim().is_empty() && !l.starts_with('#'))
         .filter_map(|l| l.split_once('='))
         .map(|(k, v)| (k.trim().to_string(), v.trim().to_string()))
@@ -107,7 +160,11 @@ pub fn write_kv(name: &str, map: &BTreeMap<String, String>) -> io::Result<()> {
 }
 
 pub fn read_lines(name: &str) -> Vec<String> {
-    read_text(name).unwrap_or_default().lines().map(str::to_string).collect()
+    read_text(name)
+        .unwrap_or_default()
+        .lines()
+        .map(str::to_string)
+        .collect()
 }
 
 pub fn write_lines(name: &str, lines: &[String]) -> io::Result<()> {
@@ -127,8 +184,14 @@ mod tests {
 
     impl TestDataDir {
         fn new(test: &str) -> Self {
-            let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
-            let dir = std::env::temp_dir().join(format!("ada-store-{}-{stamp}-{test}", std::process::id()));
+            let stamp = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos();
+            let dir = std::env::temp_dir().join(format!(
+                "falselight-store-{}-{stamp}-{test}",
+                std::process::id()
+            ));
             fs::create_dir(&dir).unwrap();
             TEST_DATA_DIR.with(|slot| *slot.borrow_mut() = Some(dir.clone()));
             Self(dir)
@@ -155,7 +218,10 @@ mod tests {
         let contents = b"mascot=1\n\xff";
         fs::write(&path, contents).unwrap();
 
-        assert_eq!(try_read_kv(FILE).unwrap_err().kind(), io::ErrorKind::InvalidData);
+        assert_eq!(
+            try_read_kv(FILE).unwrap_err().kind(),
+            io::ErrorKind::InvalidData
+        );
         let err = update_kv(FILE, |_| panic!("update ran after a failed read")).unwrap_err();
         assert_eq!(err.kind(), io::ErrorKind::InvalidData);
         assert_eq!(fs::read(path).unwrap(), contents);
@@ -168,7 +234,8 @@ mod tests {
 
         update_kv(FILE, |map| {
             map.insert("mascot".to_string(), "0".to_string());
-        }).unwrap();
+        })
+        .unwrap();
 
         let map = try_read_kv(FILE).unwrap();
         assert_eq!(map["mascot"], "0");

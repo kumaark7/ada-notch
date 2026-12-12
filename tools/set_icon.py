@@ -1,3 +1,4 @@
+# Modified for FalseLight. See NOTICE for upstream attribution.
 """Embeds the application icon and version information into a Windows .exe.
 
 The GNU toolchain has no `windres`, so instead of compiling a resource script
@@ -21,9 +22,9 @@ LANG_NEUTRAL = 0
 LANG_EN_US = 0x0409
 CODEPAGE_UNICODE = 0x04B0
 
-PRODUCT = "Ada"
-COMPANY = "Yunus Emre Salcan"
-DESCRIPTION = "Ada - Dynamic Island-style notch for Windows"
+PRODUCT = "FalseLight"
+COMPANY = "FalseLight contributors"
+DESCRIPTION = "FalseLight - Dynamic Island-style notch for Windows"
 COPYRIGHT = "Copyright 2026 Yunus Emre Salcan. Licensed under the Apache License 2.0."
 
 kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -93,9 +94,9 @@ def version_resource(major, minor, patch):
         _string("CompanyName", COMPANY),
         _string("FileDescription", DESCRIPTION),
         _string("FileVersion", f"{version}.0"),
-        _string("InternalName", "ada"),
+        _string("InternalName", "FalseLight"),
         _string("LegalCopyright", COPYRIGHT),
-        _string("OriginalFilename", "ada.exe"),
+        _string("OriginalFilename", "FalseLight.exe"),
         _string("ProductName", PRODUCT),
         _string("ProductVersion", version),
     ]

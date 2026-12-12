@@ -1,6 +1,8 @@
+// Modified for FalseLight. See NOTICE for upstream attribution.
 //! Remaining Claude Code rate-limit windows read from `claude-usage.json`.
 
 use std::fs;
+use std::io::Read;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -12,7 +14,8 @@ use crate::pages::Page;
 use crate::theme;
 use crate::worker::Waker;
 
-/// Default location of the usage JSON (inside Ada's data folder).
+/// Default location of the usage JSON (inside FalseLight's data folder).
+const USAGE_LIMIT: u64 = 1024 * 1024;
 const DEFAULT_USAGE_FILE: &str = "claude-usage.json";
 /// settings.txt key that overrides the usage file path.
 const SETTINGS_KEY: &str = "claude_usage_file";
@@ -43,7 +46,7 @@ pub struct ClaudePage {
 
 impl ClaudePage {
     pub fn new(_waker: Waker) -> Self {
-        let path = std::env::var_os("ADA_CLAUDE_USAGE_FILE")
+        let path = std::env::var_os("FALSELIGHT_CLAUDE_USAGE_FILE")
             .filter(|v| !v.is_empty())
             .map(PathBuf::from)
             .or_else(|| {
@@ -76,7 +79,13 @@ impl ClaudePage {
         if self.last_stamp == Some(stamp) {
             return false;
         }
-        let Some(parsed) = fs::read_to_string(&self.path).ok().and_then(|s| parse_usage(&s)) else {
+        let Ok(file) = fs::File::open(&self.path) else { return false };
+        let mut json = String::new();
+        if meta.len() > USAGE_LIMIT || file.take(USAGE_LIMIT + 1).read_to_string(&mut json).is_err()
+            || json.len() as u64 > USAGE_LIMIT {
+            return false;
+        }
+        let Some(parsed) = parse_usage(&json) else {
             return false;
         };
         self.last_stamp = Some(stamp);

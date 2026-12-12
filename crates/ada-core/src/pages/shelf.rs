@@ -1,3 +1,4 @@
+// Modified for FalseLight. See NOTICE for upstream attribution.
 //! Shelf page: a temporary shelf of file references (paths, never copies).
 //! Drop files on the notch to add them, click a tile to open it, drag a tile
 //! out to Explorer/Discord/a browser to copy it there, "x" removes a tile from
@@ -164,7 +165,8 @@ impl ShelfPage {
         let tx = self.missing_tx.clone();
         let waker = self.waker;
         worker::spawn("shelf-check", move || {
-            let missing: Vec<PathBuf> = paths.into_iter().filter(|p| !p.exists()).collect();
+            let missing: Vec<PathBuf> = paths.into_iter()
+                .take_while(|_| !worker::stopping()).filter(|p| !p.exists()).collect();
             let _ = tx.send(missing); // always reply so `checking` is cleared
             waker.wake();
         });

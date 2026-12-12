@@ -1,4 +1,5 @@
-//! Ada's notch geometry, springs and chrome sizes, on top of the shared colors
+// Modified for FalseLight. See NOTICE for upstream attribution.
+//! FalseLight's notch geometry, springs and chrome sizes, on top of the shared colors
 //! from `ada_core::theme` (re-exported so `theme::TEXT` etc. keep working).
 
 use ada_core::gfx::Rect;

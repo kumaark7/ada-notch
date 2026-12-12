@@ -1,14 +1,15 @@
-/* Turkish / English localization for the Ada landing page. */
+// Modified for FalseLight. See NOTICE for upstream attribution.
+/* Turkish / English localization for the FalseLight landing page. */
 (() => {
   "use strict";
 
-  const STORAGE_KEY = "ada-lang-v2"; // v2: English became the default for everyone
-  const DEFAULT_VERSION = "0.1.1";
+  const STORAGE_KEY = "falselight-lang-v2"; // v2: English became the default for everyone
+  const DEFAULT_VERSION = "0.2.0";
 
   const STRINGS = {
     tr: {
-      "meta.title": "Ada — Windows için Dynamic Island",
-      "meta.desc": "Ada, Windows 10 ve 11 için Rust ile yazılmış ücretsiz ve açık kaynak Dynamic Island tarzı bir çentik: müzik, şarkı sözleri, odak zamanlayıcısı, hava durumu ve dosya rafı.",
+      "meta.title": "FalseLight — Windows için Dynamic Island",
+      "meta.desc": "FalseLight, Windows 10 ve 11 için Rust ile yazılmış ücretsiz ve açık kaynak Dynamic Island tarzı bir çentik: müzik, şarkı sözleri, odak zamanlayıcısı, hava durumu ve dosya rafı.",
 
       "nav.features": "Özellikler",
       "nav.mascot": "Maskot",
@@ -67,15 +68,15 @@
 
       "faq.title": "Sık sorulanlar",
       "faq.q1": "İndirirken tarayıcı veya Windows SmartScreen neden uyarı veriyor?",
-      "faq.a1": "Ada yeni bir uygulamadır ve henüz kod imzalı değildir; bu nedenle tarayıcılar ve SmartScreen az indirilen dosyalar için standart bir itibar uyarısı gösterir, bu bir virüs tespiti değildir. Dosyayı SHA256SUMS.txt üzerinden SHA-256 ile doğrulayabilir ve “Ek bilgi → Yine de çalıştır” (More info → Run anyway) diyerek güvenle açabilirsin.",
+      "faq.a1": "FalseLight yeni bir uygulamadır ve henüz kod imzalı değildir; bu nedenle tarayıcılar ve SmartScreen az indirilen dosyalar için standart bir itibar uyarısı gösterir, bu bir virüs tespiti değildir. Dosyayı SHA256SUMS.txt üzerinden SHA-256 ile doğrulayabilir ve “Ek bilgi → Yine de çalıştır” (More info → Run anyway) diyerek güvenle açabilirsin.",
       "faq.q2": "Verilerim nereye gidiyor?",
-      "faq.a2": "Her şey bilgisayarında, %APPDATA%\\Ada klasöründe yerel olarak kalır; hiçbir telemetri gönderilmez. Ağ bağlantısı yalnızca ilgili sayfalar açıksa hava durumu (MET Norway, IP ile konum) ve şarkı sözleri (LRCLIB) için kullanılır.",
-      "faq.q3": "Ada'yı nasıl kaldırırım?",
-      "faq.a3": "Windows Ayarlar › Uygulamalar menüsünden istediğin zaman kaldırabilirsin; yerel verilerini silip silmemek isteğe bağlı olarak sorulur. Taşınabilir ada.exe sürümünde ise dosyayı silmen yeterlidir.",
+      "faq.a2": "Her şey bilgisayarında, %APPDATA%\\FalseLight klasöründe yerel olarak kalır; hiçbir telemetri gönderilmez. Ağ bağlantısı yalnızca ilgili sayfalar açıksa hava durumu (MET Norway, IP ile konum) ve şarkı sözleri (LRCLIB) için kullanılır.",
+      "faq.q3": "FalseLight'yı nasıl kaldırırım?",
+      "faq.a3": "Windows Ayarlar › Uygulamalar menüsünden istediğin zaman kaldırabilirsin; yerel FalseLight verileri korunur. Taşınabilir FalseLight.exe sürümünde ise dosyayı silmen yeterlidir.",
       "faq.q4": "macOS veya Linux sürümü var mı?",
-      "faq.a4": "Hayır, Ada yalnızca Windows 10 ve 11 içindir — çentik fikri Mac'ten doğdu, Ada ise bu deneyimi yerleşik olarak Windows'a getirir.",
+      "faq.a4": "Hayır, FalseLight yalnızca Windows 10 ve 11 içindir — çentik fikri Mac'ten doğdu, FalseLight ise bu deneyimi yerleşik olarak Windows'a getirir.",
 
-      "dl.title": "Ada'yı indir",
+      "dl.title": "FalseLight'yı indir",
       "dl.sub": "Ücretsiz ve açık kaynak — kurulum bir dakika bile sürmez.",
       "dl.setup": "Kurulum dosyası",
       "dl.setup_note": "Önerilen · Başlat menüsü ve otomatik başlatma",
@@ -89,8 +90,8 @@
     },
 
     en: {
-      "meta.title": "Ada — Dynamic Island for Windows",
-      "meta.desc": "Ada is a free, open-source Dynamic Island-style notch for Windows 10 and 11, written natively in Rust with media controls, synced lyrics, a focus timer, weather, and a file shelf.",
+      "meta.title": "FalseLight — Dynamic Island for Windows",
+      "meta.desc": "FalseLight is a free, open-source Dynamic Island-style notch for Windows 10 and 11, written natively in Rust with media controls, synced lyrics, a focus timer, weather, and a file shelf.",
 
       "nav.features": "Features",
       "nav.mascot": "Mascot",
@@ -98,7 +99,7 @@
       "nav.faq": "FAQ",
       "nav.download": "Download",
 
-      "hero.new_html": "<b>New</b> v0.2.0 — Overview cards, glass background, reminders &amp; update alerts <span aria-hidden=\"true\">→</span>",
+      "hero.new_html": "<b>New</b> v0.2.0 — Independent installer, local profiles and clipboard privacy <span aria-hidden=\"true\">→</span>",
       "hero.eyebrow": "For Windows 10 & 11 · Free & open source",
       "hero.title_html": "A little <em>island</em><br>at the top of your screen.",
       "hero.sub": "Music and synced lyrics, a focus timer, weather, a file shelf, and notifications — all tucked into a sleek black pill at the top of your screen. Built natively in Rust as a tiny ~900 KB app that idles at 0 FPS.",
@@ -149,15 +150,15 @@
 
       "faq.title": "Frequently asked questions",
       "faq.q1": "Why does my browser or Windows SmartScreen show a warning?",
-      "faq.a1": "Ada is new and not yet code-signed, so browsers and SmartScreen show a standard reputation warning — not a virus detection. Verify the download with SHA-256 against SHA256SUMS.txt, then choose “More info → Run anyway”.",
+      "faq.a1": "FalseLight is new and not yet code-signed, so browsers and SmartScreen show a standard reputation warning — not a virus detection. Verify the download with SHA-256 against SHA256SUMS.txt, then choose “More info → Run anyway”.",
       "faq.q2": "Where does my data go?",
-      "faq.a2": "Everything stays local in %APPDATA%\\Ada with zero telemetry. Only weather (MET Norway, location by IP) and synced lyrics (LRCLIB) are fetched when enabled.",
-      "faq.q3": "How do I uninstall Ada?",
-      "faq.a3": "Uninstall anytime from Settings › Apps, with an optional prompt to remove your local data. For the portable ada.exe, simply delete the file.",
+      "faq.a2": "Everything stays local in %APPDATA%\\FalseLight with zero telemetry. Weather, lyrics and football use external services when enabled. Clipboard history is opt-in and local.",
+      "faq.q3": "How do I uninstall FalseLight?",
+      "faq.a3": "Uninstall anytime from Settings › Apps, and your FalseLight profile is retained. For the portable FalseLight.exe, simply delete the file.",
       "faq.q4": "Is there a macOS or Linux version?",
-      "faq.a4": "Windows only — the notch idea comes from Mac, and Ada brings it natively to Windows 10 and 11.",
+      "faq.a4": "Windows only — the notch idea comes from Mac, and FalseLight brings it natively to Windows 10 and 11.",
 
-      "dl.title": "Download Ada",
+      "dl.title": "Download FalseLight",
       "dl.sub": "Free and open source — setup takes under a minute.",
       "dl.setup": "Installer",
       "dl.setup_note": "Recommended · Start menu & autostart",
@@ -171,8 +172,8 @@
     },
   };
 
-  if (!window.ADA_VERSION) {
-    window.ADA_VERSION = DEFAULT_VERSION;
+  if (!window.FALSELIGHT_VERSION) {
+    window.FALSELIGHT_VERSION = DEFAULT_VERSION;
   }
 
   const readSavedLang = () => {
@@ -214,7 +215,7 @@
     document.documentElement.lang = next;
 
     const dict = STRINGS[next] || STRINGS.en;
-    const version = String(window.ADA_VERSION || DEFAULT_VERSION);
+    const version = String(window.FALSELIGHT_VERSION || DEFAULT_VERSION);
     const safeVersion = escapeHtml(version);
 
     const resolve = (key) => {
@@ -260,7 +261,7 @@
     return activeLang;
   }
 
-  window.adaI18n = { apply, current };
+  window.falseLightI18n = { apply, current };
 
   const init = () => {
     const toggle = document.getElementById("lang-toggle");

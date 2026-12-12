@@ -1,3 +1,4 @@
+// Modified for FalseLight. See NOTICE for upstream attribution.
 //! Direct3D 11 + Direct2D + DirectComposition rendering, and `DrawCtx`, the
 //! small drawing API pages use. Pages never touch COM objects directly.
 
@@ -705,6 +706,11 @@ fn decode_image(dc: &ID2D1DeviceContext, bytes: &[u8]) -> Result<ID2D1Bitmap> {
         stream.InitializeFromMemory(bytes)?;
         let decoder = wic.CreateDecoderFromStream(&stream, std::ptr::null(), WICDecodeMetadataCacheOnDemand)?;
         let frame = decoder.GetFrame(0)?;
+        let (mut width, mut height) = (0, 0);
+        frame.GetSize(&mut width, &mut height)?;
+        if width == 0 || height == 0 || u64::from(width) * u64::from(height) > 8_388_608 {
+            return Err(Error::from(windows::Win32::Foundation::E_INVALIDARG));
+        }
         let converter = wic.CreateFormatConverter()?;
         converter.Initialize(&frame, &GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, None, 0.0, WICBitmapPaletteTypeMedianCut)?;
         let target: &ID2D1RenderTarget = dc;

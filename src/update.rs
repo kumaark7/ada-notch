@@ -1,12 +1,15 @@
-//! Checks GitHub for newer stable Ada releases.
+// Modified for FalseLight. See NOTICE for upstream attribution.
+//! Checks the fork for newer stable FalseLight releases when enabled.
 
 use std::sync::Mutex;
 
 use ada_core::worker::{self, Peek};
 use ada_core::{http, store, theme};
 
-const LATEST_RELEASE: &str = "https://api.github.com/repos/Yemresalcan/ada-notch/releases/latest";
-const RELEASES_PAGE: &str = "https://github.com/Yemresalcan/ada-notch/releases";
+// Enable after the fork has a published, verified release channel.
+pub const CHECKS_ENABLED: bool = false;
+const LATEST_RELEASE: &str = "https://api.github.com/repos/kumaark7/ada-notch/releases/latest";
+const RELEASES_PAGE: &str = "https://github.com/kumaark7/ada-notch/releases";
 const ANNOUNCED_FILE: &str = "update.txt";
 
 #[derive(Clone)]
@@ -41,6 +44,9 @@ pub fn available() -> Option<Update> {
 
 /// Checks in the background and announces each new release once.
 pub fn check_now() {
+    if !CHECKS_ENABLED {
+        return;
+    }
     worker::spawn("update", || {
         let Ok(release) = http::get_json(LATEST_RELEASE) else { return };
         if release["draft"].as_bool() != Some(false) || release["prerelease"].as_bool() != Some(false) {
@@ -71,8 +77,8 @@ pub fn check_now() {
             icon: "\u{2B06}\u{FE0F}".to_string(),
             emoji: true,
             accent: theme::ACCENT,
-            title: format!("Update available: Ada {version}"),
-            body: format!("Tray menu > Download Ada {version}"),
+            title: format!("Update available: FalseLight {version}"),
+            body: format!("Tray menu > Download FalseLight {version}"),
             seconds: 8.0,
         });
     });

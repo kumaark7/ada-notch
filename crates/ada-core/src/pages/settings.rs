@@ -1,3 +1,4 @@
+// Modified for FalseLight. See NOTICE for upstream attribution.
 //! Settings page: toggle optional features, the mascot and minimal notch mode,
 //! persisted in `settings.txt`.
 
@@ -47,9 +48,7 @@ struct Row {
 
 fn is_row_on(map: &BTreeMap<String, String>, kind: Kind) -> bool {
     match kind {
-        Kind::Feature(id) => !map
-            .get(pages::DISABLED_KEY)
-            .is_some_and(|v| v.split(',').any(|x| x.trim() == id)),
+        Kind::Feature(id) => !pages::disabled_ids(map.get(pages::DISABLED_KEY)).iter().any(|x| x == id),
         Kind::Flag { key, default_on: true } => map.get(key).map_or(true, |v| v != "0"),
         Kind::Flag { key, default_on: false } => map.get(key).is_some_and(|v| v == "1"),
         Kind::Choice { .. } => false,
@@ -167,25 +166,13 @@ impl SettingsPage {
             match kind {
                 Kind::Feature(id) => {
                     let next_on = !is_row_on(&self.map, kind);
-                    let mut disabled: Vec<String> = map
-                        .get(pages::DISABLED_KEY)
-                        .map(|v| {
-                            v.split(',')
-                                .map(|s| s.trim().to_string())
-                                .filter(|s| !s.is_empty())
-                                .collect()
-                        })
-                        .unwrap_or_default();
+                    let mut disabled = pages::disabled_ids(map.get(pages::DISABLED_KEY));
                     if next_on {
                         disabled.retain(|x| x != id);
                     } else if !disabled.iter().any(|x| x == id) {
                         disabled.push(id.to_string());
                     }
-                    if disabled.is_empty() {
-                        map.remove(pages::DISABLED_KEY);
-                    } else {
-                        map.insert(pages::DISABLED_KEY.to_string(), disabled.join(","));
-                    }
+                    map.insert(pages::DISABLED_KEY.to_string(), disabled.join(","));
                 }
                 Kind::Flag { key, .. } => {
                     let next_on = !is_row_on(&self.map, kind);

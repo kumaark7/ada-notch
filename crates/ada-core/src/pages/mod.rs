@@ -1,3 +1,4 @@
+// Modified for FalseLight. See NOTICE for upstream attribution.
 //! Pages shown in the expanded notch. The shell draws the header, arrows and
 //! page dots; a page only draws inside the body rectangle it is given.
 //!
@@ -257,6 +258,20 @@ pub struct Choice {
 
 /// Settings key holding the comma-separated ids of disabled features.
 pub const DISABLED_KEY: &str = "disabled";
+
+/// Clipboard history requires an explicit choice on a fresh profile.
+pub fn disabled_ids(value: Option<&String>) -> Vec<String> {
+    value.map_or("clipboard", String::as_str).split(',')
+        .map(str::trim).filter(|id| !id.is_empty()).map(str::to_owned).collect()
+}
+
+#[cfg(test)]
+#[test]
+fn clipboard_starts_disabled_and_can_be_enabled_explicitly() {
+    assert_eq!(disabled_ids(None), ["clipboard"]);
+    assert!(disabled_ids(Some(&String::new())).is_empty());
+    assert_eq!(disabled_ids(Some(&" weather, clipboard ".into())), ["weather", "clipboard"]);
+}
 
 /// Builds the pages of every enabled feature in `features` (disabled ones are
 /// never constructed, so their workers never start), with Settings last

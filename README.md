@@ -1,28 +1,29 @@
-<p align="center"><img src="assets/icon/ada_256.png" width="112" alt="Ada icon"></p>
-<h1 align="center">Ada</h1>
+<!-- Modified for FalseLight. See NOTICE for upstream attribution. -->
+<p align="center"><img src="assets/icon/falselight_256.png" width="112" alt="FalseLight icon"></p>
+<h1 align="center">FalseLight</h1>
 <p align="center"><b>A free, open-source Dynamic Island for Windows 10 &amp; 11.</b><br>
-Native Rust · ~700 KB · 0 FPS when idle</p>
+Native Rust · ~800 KiB · 0 FPS when idle</p>
 
 <p align="center">
-  <a href="https://github.com/Yemresalcan/ada-notch/releases/latest"><img src="https://img.shields.io/github/v/release/Yemresalcan/ada-notch?color=e30a17&amp;label=release" alt="Latest release"></a>
-  <a href="https://github.com/Yemresalcan/ada-notch/releases"><img src="https://img.shields.io/github/downloads/Yemresalcan/ada-notch/total?color=e30a17" alt="Downloads"></a>
-  <a href="https://github.com/Yemresalcan/ada-notch/actions"><img src="https://img.shields.io/github/actions/workflow/status/Yemresalcan/ada-notch/ci.yml?branch=main&amp;label=build" alt="Build status"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/Yemresalcan/ada-notch?color=blue" alt="License"></a>
+  <a href="https://github.com/kumaark7/ada-notch/releases/latest"><img src="https://img.shields.io/github/v/release/kumaark7/ada-notch?color=e30a17&amp;label=release" alt="Latest release"></a>
+  <a href="https://github.com/kumaark7/ada-notch/releases"><img src="https://img.shields.io/github/downloads/kumaark7/ada-notch/total?color=e30a17" alt="Downloads"></a>
+  <a href="https://github.com/kumaark7/ada-notch/actions"><img src="https://img.shields.io/github/actions/workflow/status/kumaark7/ada-notch/ci.yml?branch=main&amp;label=build" alt="Build status"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/kumaark7/ada-notch?color=blue" alt="License"></a>
   <a href="#install"><img src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?logo=windows&amp;logoColor=white" alt="Windows 10 | 11"></a>
-  <a href="https://github.com/Yemresalcan/ada-notch/stargazers"><img src="https://img.shields.io/github/stars/Yemresalcan/ada-notch?style=social" alt="GitHub stars"></a>
+  <a href="https://github.com/kumaark7/ada-notch/stargazers"><img src="https://img.shields.io/github/stars/kumaark7/ada-notch?style=social" alt="GitHub stars"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/Yemresalcan/ada-notch/releases/latest"><b>Download</b></a> ·
-  <a href="https://yemresalcan.github.io/ada-notch/">Website</a> ·
+  <a href="https://github.com/kumaark7/ada-notch/releases/latest"><b>Download</b></a> ·
+  <a href="https://kumaark7.github.io/ada-notch/">Website</a> ·
   <a href="#features">Features</a> ·
   <a href="#build-from-source">Build from source</a> ·
   <a href="#türkçe">Türkçe</a>
 </p>
 
-<p align="center"><img src="docs/assets/ada-demo.gif" width="860" alt="Ada demo: the notch opens on hover, synced lyrics, focus timer, weather, CPU/RAM and the idle mascot"></p>
+<p align="center"><img src="docs/assets/ada-demo.gif" width="860" alt="Upstream Ada Notch demo: the notch opens on hover, synced lyrics, focus timer, weather, CPU/RAM and the idle mascot"></p>
 
-**Ada** places a small black pill at the top-center of your screen that smoothly expands into an interactive panel when you hover over it. Built directly on Win32, Direct2D, and DirectComposition via the `windows` crate, it ships as a single ~700 KB executable with no runtime dependencies and 0 FPS CPU usage when idle. *"Ada"* means *"island"* in Turkish, reflected in its Turkish red-and-white visual identity.
+**FalseLight** places a small black pill at the top-center of your screen that smoothly expands into an interactive panel when you hover over it. Built directly on Win32, Direct2D, and DirectComposition via the `windows` crate, it ships as a single ~800 KiB executable with no runtime dependencies and suspends frame rendering when the notch is static. FalseLight is an independent fork of [Ada Notch](https://github.com/Yemresalcan/ada-notch) by Yunus Emre Salcan.
 
 ## Features
 
@@ -84,7 +85,7 @@ Native Rust · ~700 KB · 0 FPS when idle</p>
     <td width="50%" valign="top">
       <img src="docs/assets/icons/mascot.png" width="40" alt="Idle mascot"><br>
       <b>Idle mascot</b><br>
-      After 15 seconds of inactivity, Ada writes <i>"Merhaba"</i> in handwriting, reveals two happy eyes, and waves a 3D hand.
+      After 15 seconds of inactivity, FalseLight writes <i>"Merhaba"</i> in handwriting, reveals two happy eyes, and waves a 3D hand.
     </td>
   </tr>
   <tr>
@@ -106,7 +107,7 @@ Every page can be turned on or off individually in **Settings**; disabled pages 
 - **Overview:** Colorful cards side by side for Media, System, Calendar, Claude usage, Football, Weather, Focus timer, Todo, and Reminders. Choose up to four cards and reorder them with the pencil button; Media and Focus cards include play/pause controls.
 - **Background styles:** Choose Solid, Translucent, or Glass on first launch; change it later with the Overview palette button, in Settings, or from the tray menu.
 - **Reminders:** Create reminders with natural language in English or Turkish, such as `in 10m`, `tomorrow 9:00`, `daily`, `10dk`, or `her gün`.
-- **Clipboard history:** Browse the last 30 copied texts and click one to copy it again; password manager content is never recorded.
+- **Clipboard history:** Browse the last 30 copied texts and click one to copy it again. Enable this feature in Settings.
 - **Game downloads:** Track Steam downloads and updates, including progress, speed, and time left.
 - **Camera & mic:** See which apps are using your camera or microphone.
 - **Weather:** 3D icons, severe weather alerts, condition-tinted colors, and animated summaries for rain, snow, and thunder.
@@ -114,24 +115,24 @@ Every page can be turned on or off individually in **Settings**; disabled pages 
 
 ### Screenshots
 
-<p align="center"><img src="docs/screenshot.png" width="860" alt="Ada panels: Focus, System, Claude, and Settings"></p>
+<p align="center"><img src="docs/screenshot.png" width="860" alt="Upstream Ada Notch panels: Focus, System, Claude, and Settings"></p>
 
 ## Install
 
-Download `Ada-Setup-x.y.z.exe` from the [Releases](https://github.com/Yemresalcan/ada-notch/releases) page and run it — no admin rights needed; installs to `%LOCALAPPDATA%\Programs\Ada`. A portable `ada.exe` is attached to every release too.
+Download `FalseLight-Setup-x.y.z.exe` from the [Releases](https://github.com/kumaark7/ada-notch/releases) page and run it — no admin rights needed; installs to `%LOCALAPPDATA%\Programs\FalseLight`. The portable release archive includes `FalseLight.exe`, `LICENSE`, and `NOTICE`. Uninstall retains the FalseLight profile.
 
 **Requirements:** Windows 10 (version 1903 or newer) or Windows 11, 64-bit (x64).
 
 > [!NOTE]
 > **Why does my browser or Windows warn about the download?**
 >
-> - **Open-source builds:** Ada is open source, and release files are built directly from this repository by [GitHub Actions](https://github.com/Yemresalcan/ada-notch/actions).
+> - **Open-source builds:** FalseLight is open source, and release files are built directly from this repository by [GitHub Actions](https://github.com/kumaark7/ada-notch/actions).
 > - **Why it happens:** The executable is not code-signed yet and is new, so browsers (Chrome/Edge *"uncommon download"*) and Microsoft Defender SmartScreen (*"Windows protected your PC"*) warn about files they have not seen often. It is a reputation warning, not a virus detection. Code signing for the project is planned.
 > - **How to proceed:** In the browser choose **Keep** / **Keep anyway**; in SmartScreen click **More info → Run anyway**.
 > - **How to verify the file:** Every release includes `SHA256SUMS.txt`. Run the command below in PowerShell and compare the output with the value in that file (you can also scan the file on [VirusTotal](https://www.virustotal.com)):
 >
 > ```powershell
-> Get-FileHash .\Ada-Setup-<version>.exe -Algorithm SHA256
+> Get-FileHash .\FalseLight-Setup-<version>.exe -Algorithm SHA256
 > ```
 
 ## Usage
@@ -139,17 +140,17 @@ Download `Ada-Setup-x.y.z.exe` from the [Releases](https://github.com/Yemresalca
 - **Expand / collapse:** Hover your cursor over the notch at the top-center of the screen to open the Overview; move away to collapse it.
 - **Overview cards:** Click the pencil button to edit cards and the palette button to change the background.
 - **Switch pages:** Use the mouse wheel, click the left/right arrows or page dots, or press Ctrl+Tab / Ctrl+Shift+Tab while hovering over the notch.
-- **Tray menu:** Right-click the Ada icon in the system tray to toggle *Start with Windows*, choose *Notch monitor* and *Background*, access other options, or exit. When an update is available, the menu includes *Download Ada x.y.z*.
+- **Tray menu:** Right-click the FalseLight icon in the system tray to toggle *Start with Windows*, choose *Notch monitor* and *Background*, access other options, or exit. Automatic update checks are disabled until the FalseLight release channel is configured.
 - **Toggle features:** Open the **Settings** page (always the last page) to turn individual pages on or off. Disabled pages are not started in the background.
-- **Data location:** Settings, todos, and calendar entries are stored as plain text in `%APPDATA%\Ada` (caches and shelf files live in `%LOCALAPPDATA%\Ada`).
+- **Data location:** Settings, todos, and calendar entries are stored as plain text in `%APPDATA%\FalseLight` (caches and shelf files live in `%LOCALAPPDATA%\FalseLight`).
 
 ## Configuration
 
-Settings live in `%APPDATA%\Ada\settings.txt` (plain text, one `key=value` per line):
+Settings live in `%APPDATA%\FalseLight\settings.txt` (plain text, one `key=value` per line):
 
 | Key | Description |
 | --- | --- |
-| `disabled` | Comma-separated page IDs to turn off: `media`, `shelf`, `todo`, `clipboard`, `calendar`, `focus`, `reminders`, `weather`, `football`, `system`, `claude`, `notifications`, `privacy`, `games` |
+| `disabled` | Clipboard history starts disabled. Comma-separated page IDs to turn off: `media`, `shelf`, `todo`, `clipboard`, `calendar`, `focus`, `reminders`, `weather`, `football`, `system`, `claude`, `notifications`, `privacy`, `games` |
 | `mascot` | `0` turns the idle mascot off |
 | `minimal` | `1` enables minimal-notch mode |
 | `overview_cards` | Comma-separated page IDs shown on the Overview, in order (max 4; default `media,system,calendar,claude`) |
@@ -157,7 +158,7 @@ Settings live in `%APPDATA%\Ada\settings.txt` (plain text, one `key=value` per l
 | `nocapture` | `0` shows the notch in screen shares/recordings (default hidden) |
 | `desktopclock` | `1` shows the desktop clock |
 | `monitor` | Device name of the monitor that shows the notch (e.g. `\\.\DISPLAY2`; set from the tray menu) |
-| `updates` | `0` turns off update checks |
+| `updates` | Reserved. Automatic update checks are disabled. |
 | `football_team` | ESPN team ID (default `1895` = Beşiktaş) |
 | `football_keep_open` | `0` = don't keep the notch open during a live match |
 | `claude_usage_file` | Path to the Claude usage JSON file |
@@ -166,11 +167,11 @@ Settings live in `%APPDATA%\Ada\settings.txt` (plain text, one `key=value` per l
 
 The **Claude usage** page displays your remaining 5-hour and weekly Claude Code rate limits as progress rings.
 
-Ada reads the usage JSON from the first configured path among:
+FalseLight reads the usage JSON from the first configured path among:
 
-1. The `ADA_CLAUDE_USAGE_FILE` environment variable
-2. The `claude_usage_file` key in `%APPDATA%\Ada\settings.txt`
-3. `%APPDATA%\Ada\claude-usage.json` (default)
+1. The `FALSELIGHT_CLAUDE_USAGE_FILE` environment variable
+2. The `claude_usage_file` key in `%APPDATA%\FalseLight\settings.txt`
+3. `%APPDATA%\FalseLight\claude-usage.json` (default)
 
 Expected JSON format:
 
@@ -182,13 +183,13 @@ For example, a Claude Code status-line script can write this file directly from 
 
 ## Privacy
 
-Everything stays local in `%APPDATA%\Ada` (and `%LOCALAPPDATA%\Ada` for caches and shelf items), with no telemetry. Network requests happen only for enabled features:
+Everything stays local in `%APPDATA%\FalseLight` (and `%LOCALAPPDATA%\FalseLight` for caches and shelf items). FalseLight sends no analytics. The HTTPS requests below use a 10-second deadline and a 2 MiB response limit:
 
 - **Weather** — MET Norway forecast data, location by IP
 - **Media & lyrics** — Synced lyrics from [LRCLIB](https://lrclib.net)
 - **Football** — Match schedules, live scores, and crests from ESPN
-- **Update check** — Queries the GitHub API for the latest release at startup and every 6 hours; turn it off in Settings > Check for updates.
-- **Clipboard history** — Stored only locally in `%APPDATA%\Ada\clipboard.txt`; content marked private by password managers is never recorded.
+- **Update check** — Disabled until the fork's release channel is configured.
+- **Clipboard history** — Opt-in from Settings. Stored as plain text in `%LOCALAPPDATA%\FalseLight\clipboard.txt`. FalseLight honors Windows' clipboard history exclusion marker when the source application sets it.
 
 ## Build from source
 
@@ -199,15 +200,16 @@ Everything stays local in `%APPDATA%\Ada` (and `%LOCALAPPDATA%\Ada` for caches a
    ```
 3. Build an optimized release binary:
    ```powershell
-   cargo build --release
+   cargo build --release --locked
    ```
-4. Build the release executable with the embedded application icon (requires Python for `tools/set_icon.py`; writes `dist/ada.exe`):
+4. Build the release executable with the embedded application icon (requires Python for `tools/set_icon.py`; writes `dist/FalseLight.exe`):
    ```powershell
    powershell -ExecutionPolicy Bypass -File tools/build-release.ps1
    ```
 5. Build the installer (requires [Inno Setup 6](https://jrsoftware.org/isinfo.php) or newer):
    ```powershell
-   iscc installer/ada.iss
+   $env:FALSELIGHT_VERSION = '0.2.0'  # Match Cargo.toml
+   iscc installer/falselight.iss
    ```
 
 ### Project layout
@@ -222,14 +224,14 @@ Everything stays local in `%APPDATA%\Ada` (and `%LOCALAPPDATA%\Ada` for caches a
 | `crates/ada-core/src/gfx.rs` | Direct3D 11 / Direct2D / DirectComposition renderer and `DrawCtx` drawing API |
 | `crates/ada-core/src/pages/*` | Feature pages, one file each (including Overview cards via `card_accent` / `draw_card`) |
 | `crates/ada-core/src/worker.rs` | Background worker threads, UI thread `Waker`, and peek queue |
-| `crates/ada-core/src/http.rs` | Blocking HTTP GET over WinRT HttpClient (strings and bytes) |
+| `crates/ada-core/src/http.rs` | Bounded HTTPS requests over WinRT HttpClient |
 | `crates/ada-core/src/store.rs` | Plain-text settings and data persistence; settings are never overwritten after a failed read |
 | `crates/ada-core/src/clipboard.rs` | Clipboard helpers |
 | `crates/ada-core/src/theme.rs` | Shared colors |
 | `crates/ada-core/assets/weather/` | 3D weather icons (Microsoft Fluent Emoji, MIT) |
 | `assets/` | Application icons and mascot artwork |
 | `tools/` | Release packaging (`build-release.ps1`) and icon embedding (`set_icon.py`) |
-| `installer/` | Inno Setup 6+ installer script (`ada.iss`) |
+| `installer/` | Inno Setup 6+ installer script (`falselight.iss`) |
 
 ## Contributing
 
@@ -241,7 +243,7 @@ Contributions, bug reports, and ideas are welcome! Please read [CONTRIBUTING.md]
 - **Credits & third-party notices:** see [NOTICE](NOTICE).
 - Some features were inspired by the Apache-2.0 community forks [Hilquiades/ada-notch](https://github.com/Hilquiades/ada-notch) and [antoniopotenza19/NotchLite](https://github.com/antoniopotenza19/NotchLite); thanks to their authors. See [NOTICE](NOTICE).
 
-If Ada is useful to you, a ⭐ on GitHub helps others find it.
+If FalseLight is useful to you, a ⭐ on GitHub helps others find it.
 
 ## Türkçe
 
@@ -249,7 +251,7 @@ If Ada is useful to you, a ⭐ on GitHub helps others find it.
 
 Windows 10 ve 11 için Rust ile yazılmış, hafif ve yerel "Dynamic Island" tarzı ekran çentiği (notch).
 
-**Ada**, ekranın üst-orta kısmında duran ve fareyle üzerine gelindiğinde etkileşimli bir panele dönüşen küçük siyah bir kapsüldür. `windows` küfesi (crate) üzerinden doğrudan Win32, Direct2D ve DirectComposition ile geliştirilmiştir; çalışma zamanı bağımlılığı olmayan tek bir ~700 KB `.exe` dosyasıdır ve boşta 0 FPS ile neredeyse sıfır işlemci kullanır. Türkçedeki *"ada"* kelimesinden adını alır ve kırmızı-beyaz Türk kimliğini taşır.
+**FalseLight**, ekranın üst-orta kısmında duran ve fareyle üzerine gelindiğinde etkileşimli bir panele dönüşen küçük siyah bir kapsüldür. `windows` küfesi (crate) üzerinden doğrudan Win32, Direct2D ve DirectComposition ile geliştirilmiştir; çalışma zamanı bağımlılığı olmayan tek bir ~800 KiB `.exe` dosyasıdır ve boşta 0 FPS ile neredeyse sıfır işlemci kullanır. FalseLight, Yunus Emre Salcan tarafından geliştirilen [Ada Notch](https://github.com/Yemresalcan/ada-notch) projesinin bağımsız bir çatallamasıdır.
 
 ### Özellikler
 
@@ -284,7 +286,7 @@ Ek olarak:
 
 ### İndirme ve Kurulum
 
-[Releases](https://github.com/Yemresalcan/ada-notch/releases) sayfasından `Ada-Setup-x.y.z.exe` dosyasını indirip çalıştırın (yönetici izni gerekmez; `%LOCALAPPDATA%\Programs\Ada` dizinine kurulur). Kurulumsuz kullanmak isteyenler için taşınabilir `ada.exe` dosyası da sürümlere eklenmiştir.
+[Releases](https://github.com/kumaark7/ada-notch/releases) sayfasından `FalseLight-Setup-x.y.z.exe` dosyasını indirip çalıştırın (yönetici izni gerekmez; `%LOCALAPPDATA%\Programs\FalseLight` dizinine kurulur). Kurulumsuz kullanmak isteyenler için taşınabilir `FalseLight.exe` dosyası da sürümlere eklenmiştir.
 
 #### Gereksinimler
 
@@ -293,10 +295,10 @@ Ek olarak:
 
 ### İndirirken tarayıcı veya Windows neden uyarı veriyor?
 
-- **Açık kaynak derlemeler:** Ada açık kaynaklıdır ve sürüm dosyaları doğrudan bu depodan [GitHub Actions](https://github.com/Yemresalcan/ada-notch/actions) tarafından derlenir.
+- **Açık kaynak derlemeler:** FalseLight açık kaynaklıdır ve sürüm dosyaları doğrudan bu depodan [GitHub Actions](https://github.com/kumaark7/ada-notch/actions) tarafından derlenir.
 - **Uyarının nedeni:** Çalıştırılabilir dosya henüz kod imzalı değildir ve yenidir; bu nedenle tarayıcılar (Chrome/Edge "yaygın olarak indirilmiyor" / "uncommon download") ve Microsoft Defender SmartScreen ("Windows kişisel bilgisayarınızı korudu" / "Windows protected your PC") sık görülmemiş dosyalar için uyarı gösterir. Bu bir virüs tespiti değil, itibar (reputation) uyarısıdır. Proje için kod imzalama planlanmaktadır.
 - **Nasıl devam edilir:** Tarayıcıda **Sakla** / **Yine de sakla** (*Keep* / *Keep anyway*) seçeneğini seçin; SmartScreen ekranında **Ek bilgi → Yine de çalıştır** (*More info → Run anyway*) düğmesine tıklayın.
-- **Dosyayı doğrulama:** Her sürümde `SHA256SUMS.txt` dosyası bulunur; PowerShell'de `Get-FileHash .\Ada-Setup-<version>.exe -Algorithm SHA256` komutunu çalıştırıp sonucu bu dosyadaki değerle karşılaştırın.
+- **Dosyayı doğrulama:** Her sürümde `SHA256SUMS.txt` dosyası bulunur; PowerShell'de `Get-FileHash .\FalseLight-Setup-<version>.exe -Algorithm SHA256` komutunu çalıştırıp sonucu bu dosyadaki değerle karşılaştırın.
 - **İsteğe bağlı tarama:** Dilerseniz dosyayı [VirusTotal](https://www.virustotal.com) üzerinde de taratabilirsiniz.
 
 ### Kullanım
@@ -304,13 +306,13 @@ Ek olarak:
 - **Açma / kapatma:** Overview sayfasını açmak için fareyi ekranın üst-ortasındaki çentiğin üzerine getirin; uzaklaştırdığınızda kapanır.
 - **Overview kartları:** Kartları düzenlemek için kalem, arka planı değiştirmek için palet düğmesine tıklayın.
 - **Sayfa değiştirme:** Fare tekerleğini kullanın, sol/sağ oklara veya sayfa noktalarına tıklayın ya da çentiğin üzerindeyken Ctrl+Tab / Ctrl+Shift+Tab tuşlarına basın.
-- **Tepsi menüsü:** Sistem tepsisindeki Ada simgesine sağ tıklayarak *Notch monitor* ve *Background* seçeneklerini, diğer ayarları veya çıkışı açın. Güncelleme varsa menüde *Download Ada x.y.z* görünür.
+- **Tepsi menüsü:** Sistem tepsisindeki FalseLight simgesine sağ tıklayarak *Notch monitor* ve *Background* seçeneklerini, diğer ayarları veya çıkışı açın. FalseLight sürüm kanalı yapılandırılana kadar otomatik güncelleme denetimi kapalıdır.
 - **Özellikleri açıp kapatma:** Her zaman en sonda yer alan **Settings** sayfasından istediğiniz sayfayı etkinleştirin veya devre dışı bırakın.
-- **Veri dizini:** Ayarlar ve kullanıcı verileri `%APPDATA%\Ada` altında (önbellek ve dosya rafı öğeleri `%LOCALAPPDATA%\Ada` altında) saklanır.
+- **Veri dizini:** Ayarlar ve kullanıcı verileri `%APPDATA%\FalseLight` altında (önbellek ve dosya rafı öğeleri `%LOCALAPPDATA%\FalseLight` altında) saklanır.
 
 ### Yapılandırma
 
-Ayarlar `%APPDATA%\Ada\settings.txt` dosyasında düz metin olarak saklanır (her satırda bir `anahtar=değer`):
+Ayarlar `%APPDATA%\FalseLight\settings.txt` dosyasında düz metin olarak saklanır (her satırda bir `anahtar=değer`):
 
 | Anahtar | Açıklama |
 | --- | --- |
@@ -322,7 +324,7 @@ Ayarlar `%APPDATA%\Ada\settings.txt` dosyasında düz metin olarak saklanır (he
 | `nocapture` | `0` çentiği ekran paylaşımı/kayıtlarında gösterir (varsayılan gizli) |
 | `desktopclock` | `1` masaüstü saatini gösterir |
 | `monitor` | Çentiğin gösterileceği monitörün cihaz adı (örn. `\\.\DISPLAY2`; tepsi menüsünden ayarlanır) |
-| `updates` | `0` güncelleme denetimlerini kapatır |
+| `updates` | Ayrılmış ayar. Otomatik güncelleme denetimi kapalıdır. |
 | `football_team` | ESPN takım kimliği (varsayılan `1895` = Beşiktaş) |
 | `football_keep_open` | `0` = canlı maç sırasında çentiği açık tutma |
 | `claude_usage_file` | Claude kullanım JSON dosyasının yolu |
@@ -331,11 +333,11 @@ Ayarlar `%APPDATA%\Ada\settings.txt` dosyasında düz metin olarak saklanır (he
 
 **Claude usage** sayfası, Claude Code'un 5 saatlik ve haftalık kalan kullanım haklarını halka göstergeler olarak sunar.
 
-Ada, aşağıdaki yollardan tanımlı olan ilk JSON dosyasını okur:
+FalseLight, aşağıdaki yollardan tanımlı olan ilk JSON dosyasını okur:
 
-1. `ADA_CLAUDE_USAGE_FILE` ortam değişkeni
-2. `%APPDATA%\Ada\settings.txt` içindeki `claude_usage_file` anahtarı
-3. `%APPDATA%\Ada\claude-usage.json` (varsayılan)
+1. `FALSELIGHT_CLAUDE_USAGE_FILE` ortam değişkeni
+2. `%APPDATA%\FalseLight\settings.txt` içindeki `claude_usage_file` anahtarı
+3. `%APPDATA%\FalseLight\claude-usage.json` (varsayılan)
 
 Beklenen JSON biçimi:
 
@@ -347,10 +349,10 @@ Beklenen JSON biçimi:
 
 ### Gizlilik
 
-Tüm veriler yerel olarak `%APPDATA%\Ada` (önbellek ve dosya rafı öğeleri `%LOCALAPPDATA%\Ada`) altında tutulur; telemetri toplanmaz. Ağ istekleri yalnızca etkinleştirilmiş özellikler için yapılır: hava durumu (MET Norway, IP ile konum), şarkı sözleri ([LRCLIB](https://lrclib.net)), futbol (ESPN) ve güncelleme denetimi.
+Tüm veriler yerel olarak `%APPDATA%\FalseLight` (önbellek ve dosya rafı öğeleri `%LOCALAPPDATA%\FalseLight`) altında tutulur; telemetri toplanmaz. Ağ istekleri yalnızca etkinleştirilmiş özellikler için yapılır: hava durumu (MET Norway, IP ile konum), şarkı sözleri ([LRCLIB](https://lrclib.net)), futbol (ESPN) ve güncelleme denetimi.
 
-- **Güncelleme denetimi** — Başlangıçta ve her 6 saatte bir en son sürüm için GitHub API'sine sorgu gönderir; Settings > Check for updates bölümünden kapatabilirsin.
-- **Pano geçmişi** — Yalnızca `%APPDATA%\Ada\clipboard.txt` dosyasında yerel olarak saklanır; parola yöneticileri tarafından özel olarak işaretlenen içerik kaydedilmez.
+- **Güncelleme denetimi** — FalseLight sürüm kanalı yapılandırılana kadar kapalıdır.
+- **Pano geçmişi** — Varsayılan olarak kapalıdır. Etkinleştirildiğinde `%LOCALAPPDATA%\FalseLight\clipboard.txt` içinde düz metin olarak saklanır; parola yöneticileri tarafından özel olarak işaretlenen içerik kaydedilmez.
 
 ### Kaynaktan Derleme
 
@@ -361,15 +363,16 @@ Tüm veriler yerel olarak `%APPDATA%\Ada` (önbellek ve dosya rafı öğeleri `%
    ```
 3. Sürüm (release) derlemesi alın:
    ```powershell
-   cargo build --release
+   cargo build --release --locked
    ```
-4. Uygulama simgesi gömülü sürüm çıktısını üretin (`tools/set_icon.py` için Python gerekir; çıktıyı `dist/ada.exe` olarak yazar):
+4. Uygulama simgesi gömülü sürüm çıktısını üretin (`tools/set_icon.py` için Python gerekir; çıktıyı `dist/FalseLight.exe` olarak yazar):
    ```powershell
    powershell -ExecutionPolicy Bypass -File tools/build-release.ps1
    ```
 5. Kurulum paketini oluşturun ([Inno Setup 6](https://jrsoftware.org/isinfo.php) veya üzeri gerekir):
    ```powershell
-   iscc installer/ada.iss
+   $env:FALSELIGHT_VERSION = '0.2.0'  # Match Cargo.toml
+   iscc installer/falselight.iss
    ```
 
 #### Proje Yapısı
@@ -391,7 +394,7 @@ Tüm veriler yerel olarak `%APPDATA%\Ada` (önbellek ve dosya rafı öğeleri `%
 | `crates/ada-core/assets/weather/` | 3D hava durumu simgeleri (Microsoft Fluent Emoji, MIT) |
 | `assets/` | Uygulama simgeleri ve maskot görselleri |
 | `tools/` | Sürüm derleme (`build-release.ps1`) ve simge gömme (`set_icon.py`) betikleri |
-| `installer/` | Inno Setup 6+ kurulum betiği (`ada.iss`) |
+| `installer/` | Inno Setup 6+ kurulum betiği (`falselight.iss`) |
 
 ### Katkıda Bulunma
 
